@@ -58,7 +58,7 @@
     "test": "node --test test/*.test.js",
     "seed": "node scripts/seed-dev-store.mjs",
     "dev": "npm run seed && code --new-window --extensionDevelopmentPath=\"$PWD\" \"$HOME/.mycelium-vscode-dev-repo\"",
-    "package": "npx --yes @vscode/vsce@4.0.0 package --no-dependencies",
+    "package": "npx --yes @vscode/vsce@4.1.1 package --no-dependencies",
     "dev:real": "node scripts/open-real.mjs",
     "install:local": "npm run package -- -o mycelium-vscode.vsix && code --install-extension mycelium-vscode.vsix --force"
   },
