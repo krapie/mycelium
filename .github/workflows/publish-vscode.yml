@@ -1,36 +1,45 @@
 name: Publish VS Code extension
 
-# Fires when a maintainer publishes a GitHub Release whose tag is
-# `vscode-v<version>` (the extension is versioned separately from the CLI, so
-# its tags don't collide with `v<version>`). Builds the .vsix and attaches it to
-# that release, then publishes that same file to the VS Code Marketplace and to
-# Open VSX (Cursor, Windsurf, VSCodium). publish.yml and publish-homebrew.yml
-# skip these tags.
+# Fires when a `vscode-v<version>` tag is pushed (the extension is versioned
+# separately from the CLI, so its tags don't collide with `v<version>`). Builds
+# the .vsix, attaches it to the tag's GitHub Release (creating the release if
+# there is none), then publishes that same file to the VS Code Marketplace and
+# to Open VSX (Cursor, Windsurf, VSCodium).
 #
-# The two registry jobs each take their token from a repo secret — VSCE_PAT and
-# OVSX_PAT (see docs/vscode.md → "Publishing to the registries") — and do nothing
-# until it exists. They also run from "Run workflow" with a tag, which publishes
-# an existing release's .vsix: that is how a release made before the tokens were
-# added reaches the registries, and how a failed registry run is retried.
+# The Marketplace uses trusted publishing: no stored token, but the publisher
+# needs a policy naming this repository, this file's name and the
+# `vscode-marketplace` environment. Open VSX takes the OVSX_PAT repo secret and
+# is skipped without it. See docs/vscode.md → "Releasing the extension".
+#
+# "Run workflow" with an existing tag retries: the release's .vsix is reused and
+# a registry that already has the version is left alone.
 on:
-  release:
-    types: [published]
+  push:
+    tags: ['vscode-v*']
   workflow_dispatch:
     inputs:
       tag:
-        description: 'Existing release tag whose .vsix to publish to the registries (e.g. vscode-v0.2.2)'
+        description: 'Existing tag to publish (e.g. vscode-v0.3.3)'
         required: true
+
+concurrency:
+  group: publish-vscode-${{ inputs.tag || github.ref_name }}
+  cancel-in-progress: false
+
+env:
+  TAG: ${{ inputs.tag || github.ref_name }}
 
 jobs:
   vsix:
-    if: ${{ github.event_name == 'release' && startsWith(github.event.release.tag_name, 'vscode-v') }}
     runs-on: ubuntu-latest
     permissions:
-      contents: write # attach the file to the release
+      contents: write # create the release and attach the file
 
     steps:
-      - name: Check out code
+      - name: Check out the tag
         uses: actions/checkout@v4
+        with:
+          ref: refs/tags/${{ inputs.tag || github.ref_name }}
 
       - name: Set up Node.js
         uses: actions/setup-node@v4
@@ -38,13 +47,10 @@ jobs:
           node-version: "22.x"
 
       - name: Tag matches the extension's version
-        env:
-          TAG: ${{ github.event.release.tag_name }}
         run: |
-          VERSION="${TAG#vscode-v}"
-          PKG="$(node -p "require('./vscode/package.json').version")"
-          if [ "$VERSION" != "$PKG" ]; then
-            echo "::error::tag $TAG is for $VERSION but vscode/package.json says $PKG — bump it (or retag) first"
+          VERSION="$(node -p "require('./vscode/package.json').version")"
+          if [ "$TAG" != "vscode-v$VERSION" ]; then
+            echo "::error::tag $TAG does not match vscode/package.json version $VERSION (expected vscode-v$VERSION)"
             exit 1
           fi
           echo "VERSION=$VERSION" >> "$GITHUB_ENV"
@@ -53,57 +59,77 @@ jobs:
         working-directory: vscode
         run: npm test
 
-      - name: Build the .vsix
-        working-directory: vscode
-        run: npx --yes @vscode/vsce@4.0.0 package --no-dependencies -o "mycelium-vscode-${VERSION}.vsix"
-
-      - name: Attach it to the release
+      # A release that already has the file keeps it, so a re-run can't replace
+      # it with different bytes from the ones a registry is already serving.
+      - name: Build the .vsix and attach it to the release
         env:
           GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
-          TAG: ${{ github.event.release.tag_name }}
-        run: gh release upload "$TAG" "vscode/mycelium-vscode-${VERSION}.vsix" --clobber
+        run: |
+          FILE="mycelium-vscode-${VERSION}.vsix"
+          EXISTS=false
+          PRERELEASE=false
+          if INFO="$(gh release view "$TAG" --json assets,isPrerelease)"; then
+            EXISTS=true
+            PRERELEASE="$(jq -r .isPrerelease <<<"$INFO")"
+            if jq -e --arg f "$FILE" 'any(.assets[]; .name == $f)' <<<"$INFO" > /dev/null; then
+              echo "$TAG already has $FILE"
+              exit 0
+            fi
+          fi
+
+          FLAGS=""
+          if [ "$PRERELEASE" = "true" ]; then FLAGS="--pre-release"; fi
+          (cd vscode && npx --yes @vscode/vsce@4.1.1 package $FLAGS --no-dependencies -o "$FILE")
+
+          if [ "$EXISTS" = "false" ]; then
+            awk -v v="$VERSION" '/^## /{p = ($2 == v); next} p' vscode/CHANGELOG.md > notes.md
+            # --latest=false: "Latest" stays on the CLI's release
+            gh release create "$TAG" --verify-tag --latest=false \
+              --title "VS Code extension v${VERSION}" --notes-file notes.md
+          fi
+          gh release upload "$TAG" "vscode/$FILE"
 
   # The registries are separate jobs so one failing doesn't stop the other, and a
   # failed one can be re-run alone. Both publish the file attached to the release,
-  # not a rebuild of it: what people download and what the registries serve are
-  # the same bytes.
+  # not a rebuild of it.
   marketplace:
     needs: vsix
-    # `always()`: also run for workflow_dispatch, where `vsix` is skipped
-    if: ${{ always() && (needs.vsix.result == 'success' || needs.vsix.result == 'skipped') && (github.event_name == 'workflow_dispatch' || startsWith(github.event.release.tag_name, 'vscode-v')) }}
     runs-on: ubuntu-latest
+    environment: vscode-marketplace # named by the trusted publishing policy
     permissions:
       contents: read
+      id-token: write # trusted publishing (OIDC)
     steps:
-      - name: Publish to the VS Code Marketplace
+      - name: Set up Node.js
+        uses: actions/setup-node@v4
+        with:
+          node-version: "22.x"
+
+      - name: Download the release's .vsix
         env:
           GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
-          VSCE_PAT: ${{ secrets.VSCE_PAT }}
-          TAG: ${{ github.event.release.tag_name || inputs.tag }}
-          PRERELEASE: ${{ github.event.release.prerelease }}
-        run: |
-          if [ -z "$VSCE_PAT" ]; then echo "VSCE_PAT is not set; skipping the Marketplace."; exit 0; fi
-          gh release download "$TAG" -R "$GITHUB_REPOSITORY" -p '*.vsix' -D dist
-          FLAGS=""
-          if [ "$PRERELEASE" = "true" ]; then FLAGS="--pre-release"; fi
-          npx --yes @vscode/vsce@4.0.0 publish $FLAGS --packagePath dist/*.vsix --pat "$VSCE_PAT"
+        run: gh release download "$TAG" -R "$GITHUB_REPOSITORY" -p "mycelium-vscode-${TAG#vscode-v}.vsix" -D dist
+
+      - name: Publish to the VS Code Marketplace
+        run: npx --yes @vscode/vsce@4.1.1 publish --oidc --skip-duplicate --packagePath "dist/mycelium-vscode-${TAG#vscode-v}.vsix"
 
   openvsx:
     needs: vsix
-    if: ${{ always() && (needs.vsix.result == 'success' || needs.vsix.result == 'skipped') && (github.event_name == 'workflow_dispatch' || startsWith(github.event.release.tag_name, 'vscode-v')) }}
     runs-on: ubuntu-latest
     permissions:
       contents: read
     steps:
+      - name: Set up Node.js
+        uses: actions/setup-node@v4
+        with:
+          node-version: "22.x"
+
       - name: Publish to Open VSX
         env:
           GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
           OVSX_PAT: ${{ secrets.OVSX_PAT }}
-          TAG: ${{ github.event.release.tag_name || inputs.tag }}
-          PRERELEASE: ${{ github.event.release.prerelease }}
         run: |
           if [ -z "$OVSX_PAT" ]; then echo "OVSX_PAT is not set; skipping Open VSX."; exit 0; fi
-          gh release download "$TAG" -R "$GITHUB_REPOSITORY" -p '*.vsix' -D dist
-          FLAGS=""
-          if [ "$PRERELEASE" = "true" ]; then FLAGS="--pre-release"; fi
-          npx --yes ovsx@1.2.0 publish $FLAGS dist/*.vsix -p "$OVSX_PAT"
+          FILE="mycelium-vscode-${TAG#vscode-v}.vsix"
+          gh release download "$TAG" -R "$GITHUB_REPOSITORY" -p "$FILE" -D dist
+          npx --yes ovsx@1.2.0 publish --skip-duplicate --packagePath "dist/$FILE" -p "$OVSX_PAT"
