@@ -33,6 +33,8 @@ src/
   handoff.js          cross-agent handoff prompt composition
   backlog.js          user-written intent notes (kind: 'backlog'), opened as a seeded handoff
   split.js            LLM-suggested session splitting
+  history.js          what unattended upkeep applied, and undoing it (append-only, machine-local)
+  query.js            search-box filters (agent:, folder:, #tag, when:); vscode/src/query.js is a copy, held together by test/query.test.js
   index-db.js         sqlite (FTS5) index — derived, rebuildable from raw/
   config.js           config.json read/write (locale, machine name, etc.) + excluded.txt (deleted ids)
   sync.js             barrel — see src/sync/{git,merge,cycle}.js (store sync across machines via git, docs/sync.md)
@@ -103,7 +105,7 @@ Full reference: [`docs/tui.md`](./docs/tui.md). Quick map, since a change to any
 | Reuse | `n` new agent (asks: open here, or copy command for another tab) · `h` handoff · `r` resume · `c` preview the folder's inherited context · `i` inject AGENTS.md |
 | Backlog | `b` write an item to start later · `r`/detail-`Enter` start it (seeded handoff) · `e` edit its title + notes |
 | Clip | `p` pin turns of a session verbatim (its own `Clips` collection under `New`, alongside `Backlog`; counts as must-reflect material next time `w`/`k` drafts knowledge) |
-| Navigation | `Enter`/`→` drill in · `Esc`/`←` back · `Space` multi-select · `/` search · `v` Calendar tab |
+| Navigation | starts on the session list · `Enter`/`→` drill in · `Esc`/`←` back · `Space` multi-select · `/` search as you type · `v` Calendar tab |
 | Other | `Shift+M` merge · `Shift+S` split · `Shift+O` cycle sort · `Shift+H` filter by machine (synced stores) · `y` copy · `d` digests · `g` re-show onboarding · `l` switch language (confirm, then restarts) · `?` full shortcut list · `q` quit |
 
 `src/tui/resume-handoff.js`'s `createResumeHandoff()` is the shared implementation behind `r`/`h`/detail-`Enter` in **both** the Sessions panel and the Calendar tab — if you're changing resume/handoff behavior, change it there once, not in both views.

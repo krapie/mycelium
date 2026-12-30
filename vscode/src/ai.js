@@ -20,6 +20,14 @@ const AUTOTAG_BATCH = 25;
 const docs = new Map();
 const docUri = (kind, folder) => vscode.Uri.parse(`${KNOWLEDGE_SCHEME}:/${kind}/${folder}/KNOWLEDGE.md`);
 
+const openKnowledgeDiff = async (folder, left, right, title) => {
+  const before = docUri('current', folder);
+  const after = docUri('proposed', folder);
+  docs.set(before.toString(), left || '');
+  docs.set(after.toString(), right);
+  await vscode.commands.executeCommand('vscode.diff', before, after, title);
+};
+
 const rowsOf = (el, sel) => (sel && sel.length ? sel : [el]).filter((e) => e && e.type === 'session').map((e) => e.row);
 
 /**
@@ -112,11 +120,7 @@ function registerAi(ctx, { client, askCli, refresh, run, pickFolder, t }) {
   // Diff current vs proposed knowledge and ask. Resolves 'save' | 'discard' | 'all' | undefined (left for later).
   // `allLabel` adds a third button that accepts this one and everything still queued.
   const reviewDiff = async (folder, current, proposed, { saveLabel = 'Save', discardLabel = 'Discard', allLabel } = {}) => {
-    const cur = docUri('current', folder);
-    const prop = docUri('proposed', folder);
-    docs.set(cur.toString(), current || '');
-    docs.set(prop.toString(), proposed);
-    await vscode.commands.executeCommand('vscode.diff', cur, prop, `KNOWLEDGE.md — ${folder}${current ? '' : ' (new)'}`);
+    await openKnowledgeDiff(folder, current, proposed, `KNOWLEDGE.md — ${folder}${current ? '' : ' (new)'}`);
     const buttons = allLabel ? [saveLabel, allLabel, discardLabel] : [saveLabel, discardLabel];
     const pick = await vscode.window.showInformationMessage(`Update the knowledge for “${folder}”? It is injected into AGENTS.md for future sessions.`, ...buttons);
     return pick === saveLabel ? 'save' : pick === discardLabel ? 'discard' : pick === allLabel && allLabel ? 'all' : undefined;
@@ -205,7 +209,11 @@ function registerAi(ctx, { client, askCli, refresh, run, pickFolder, t }) {
     ].filter(Boolean);
     const more = tagged.tagged >= AUTOTAG_BATCH ? ' — run again to summarize more' : '';
     if (problems.length) vscode.window.showWarningMessage(`Mycelium: ${problems.join('; ')}`);
-    if (approved.filed || approved.knowledge) return vscode.window.showInformationMessage(`Mycelium: ${t.autoApproved(approved.filed, approved.knowledge)}${more}`);
+    if (approved.filed || approved.knowledge) {
+      const pick = await vscode.window.showInformationMessage(`Mycelium: ${t.autoApproved(approved.filed, approved.knowledge)}${more}`, t.historySee);
+      if (pick) await vscode.commands.executeCommand('mycelium.autoHistory');
+      return;
+    }
     if (!list.length && !pending.length && !problems.length) {
       return vscode.window.showInformationMessage(`${t.runAllDone(scanned.imported ?? 0)}${tagged.tagged ? ` · ${tagged.tagged} summarized` : ''}${more}`);
     }
@@ -223,4 +231,4 @@ function registerAi(ctx, { client, askCli, refresh, run, pickFolder, t }) {
   });
 }
 
-module.exports = { registerAi };
+module.exports = { registerAi, openKnowledgeDiff };

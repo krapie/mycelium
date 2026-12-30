@@ -12,6 +12,7 @@ import { ensureDirs, DB_PATH } from './paths.js';
 import { allRaw } from './scanner.js';
 import { firstUserText, searchableText } from './schema.js';
 import { isArchive, isInSubtree } from './organize.js';
+import { parseQuery, hasFilters, passesFilters } from './query.js';
 
 // The sqlite index is a DERIVED artifact — it can be dropped and rebuilt from
 // raw/ at any time (files are the source of truth). ai-memory validated that
@@ -76,10 +77,11 @@ export function openDb() {
   // a session ran in, for an editor's "this workspace" view) arrived after the
   // index did: an index built before them has those columns empty until
   // rebuilt. Rebuilding is cheap and the index is derived, so do it once,
-  // right when a column first appears on a non-empty index. Both columns are
-  // added before the rebuild, which writes both.
+  // right when a column first appears on a non-empty index. All of them are
+  // added before the rebuild, which writes them all. `turns` (how long the
+  // conversation is, for search ranking) came later still.
   let added = false;
-  for (const col of ['host TEXT', 'work_dir TEXT']) {
+  for (const col of ['host TEXT', 'work_dir TEXT', 'turns INTEGER']) {
     try {
       db.exec(`ALTER TABLE sessions ADD COLUMN ${col}`);
       added = true;
@@ -113,7 +115,7 @@ function inTransaction(d, fn) {
 function prepareWriters(d) {
   return {
     insSession: d.prepare(
-      'INSERT OR REPLACE INTO sessions (id, source, folder, started_at, ended_at, preview, title, summary, organized_by, kind, done_at, continuation_of, continued_to, tags, merged_from, split_from, superseded_by, split_into, host, work_dir) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)',
+      'INSERT OR REPLACE INTO sessions (id, source, folder, started_at, ended_at, preview, title, summary, organized_by, kind, done_at, continuation_of, continued_to, tags, merged_from, split_from, superseded_by, split_into, host, work_dir, turns) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)',
     ),
     insFts: d.prepare('INSERT INTO session_fts (id, body) VALUES (?, ?)'),
     upsertTag: d.prepare('INSERT OR IGNORE INTO tags (name) VALUES (?)'),
@@ -144,6 +146,7 @@ function writeSessionRow(w, n) {
     JSON.stringify(n.splitInto || []),
     n.host ?? null,
     n.projectDir || n.cwd || null,
+    (n.turns || []).length,
   );
   w.insFts.run(n.id, searchableText(n));
   for (const tag of n.extracted.tags || []) {
@@ -314,8 +317,16 @@ export function listSessions({ folder, date, dir, includeSuperseded = false } = 
   return rows.filter((r) => isInSubtree(r.folder, folder));
 }
 
+// snippet() re-reads the whole conversation, and was nearly all of a search's
+// time when every hit got one. Only the first screens of results are read.
+const SNIPPET_ROWS = 40;
+// One question and one answer: a `claude -p` call or a false start. Seldom
+// what someone looking for past work means, so it ranks below the rest.
+const isShort = (s) => s.kind !== 'backlog' && s.turns !== null && s.turns <= 2;
+
 /**
- * Search sessions. `query` runs against FTS5 (optional); `tags` filters to
+ * Search sessions. `query` may carry filters (query.js); its words run against
+ * FTS5: sessions with every word first, then those with any of them; `tags` filters to
  * sessions carrying ALL of the given tags; `folder` restricts the same way
  * listSessions() does (undefined = everything, null = only unfiled, a path =
  * that subtree). Combined tag + text filtering is the pi-session-manager
@@ -325,27 +336,21 @@ export function search({ query, tags = [], folder, date, includeSuperseded = fal
   const d = openDb();
   let ids = null;
   let rankOrder = null;
-  const snippets = new Map();
+  let rowids = null;
+  const filters = parseQuery(query);
 
   // A query of nothing but quotes leaves no term once they're stripped, and
   // an empty MATCH is an FTS5 syntax error — treat it as no text query.
-  const match = query ? ftsQuery(query) : '';
+  const match = ftsQuery(filters.text);
   if (match) {
-    // snippet() column index 1 = FTS's `body` (id is column 0 and UNINDEXED).
     // bm25 via `ORDER BY rank` puts relevance-scored hits first — otherwise
     // the outer last-activity DESC sort would drown out topically-strong matches
     // with anything more recent.
-    const rows = d
-      .prepare(
-        "SELECT id, snippet(session_fts, 1, '', '', '…', 10) AS snip FROM session_fts WHERE session_fts MATCH ? ORDER BY rank",
-      )
-      .all(match);
+    const rows = d.prepare('SELECT rowid, id FROM session_fts WHERE session_fts MATCH ? ORDER BY rank').all(match);
+    const every = new Set(d.prepare('SELECT id FROM session_fts WHERE session_fts MATCH ?').all(ftsQuery(filters.text, ' AND ')).map((r) => r.id));
     ids = new Set(rows.map((r) => r.id));
-    rankOrder = new Map();
-    rows.forEach((r, i) => {
-      rankOrder.set(r.id, i);
-      if (r.snip) snippets.set(r.id, r.snip.replace(/\s+/g, ' ').trim());
-    });
+    rowids = new Map(rows.map((r) => [r.id, r.rowid]));
+    rankOrder = new Map(rows.map((r, i) => [r.id, i + (every.has(r.id) ? 0 : 1e6)]));
   }
 
   for (const tag of tags) {
@@ -360,6 +365,7 @@ export function search({ query, tags = [], folder, date, includeSuperseded = fal
 
   let sessions = d.prepare('SELECT * FROM sessions ORDER BY COALESCE(ended_at, started_at) DESC').all();
   if (ids !== null) sessions = sessions.filter((s) => ids.has(s.id));
+  if (hasFilters(filters)) sessions = sessions.filter((s) => passesFilters({ source: s.source, folder: s.folder, tags: JSON.parse(s.tags || '[]'), endedAt: s.ended_at, startedAt: s.started_at }, filters));
   // Same ended_at-first basis as listSessions()/sessionCountsByDay() — the
   // calendar's date filter goes through here too when combined with a search.
   if (date) sessions = sessions.filter((s) => (s.ended_at || s.started_at || '').slice(0, 10) === date);
@@ -375,8 +381,11 @@ export function search({ query, tags = [], folder, date, includeSuperseded = fal
   if (folder === null) sessions = sessions.filter((s) => !s.folder);
   else if (folder) sessions = sessions.filter((s) => isInSubtree(s.folder, folder));
   if (rankOrder) {
-    for (const s of sessions) s.snippet = snippets.get(s.id) || null;
-    sessions.sort((a, b) => (rankOrder.get(a.id) ?? 1e9) - (rankOrder.get(b.id) ?? 1e9));
+    const order = (s) => rankOrder.get(s.id) + (isShort(s) ? 1e5 : 0);
+    sessions.sort((a, b) => order(a) - order(b));
+    // snippet() column index 1 = FTS's `body` (id is column 0 and UNINDEXED).
+    const snippet = d.prepare("SELECT snippet(session_fts, 1, '', '', '…', 10) AS snip FROM session_fts WHERE session_fts MATCH ? AND rowid = ?");
+    for (const s of sessions.slice(0, SNIPPET_ROWS)) s.snippet = snippet.get(match, rowids.get(s.id))?.snip?.replace(/\s+/g, ' ').trim() || null;
   }
   return sessions;
 }
@@ -386,13 +395,13 @@ export function search({ query, tags = [], folder, date, includeSuperseded = fal
 // Each term is a prefix match (`"term"*`): the default tokenizer keeps a
 // Korean particle on its word (지원을, 대시보드의), so an exact token never
 // found "지원" in "지원을 위해" — and "idempot" now finds "idempotency" (#143).
-function ftsQuery(q) {
+function ftsQuery(q, join = ' OR ') {
   const tokens = q
     .split(/\s+/)
     .map((t) => t.replace(/"/g, ''))
     .filter(Boolean)
     .map((t) => `"${t}"*`);
-  return tokens.join(' OR ');
+  return tokens.join(join);
 }
 
 export function listTags() {

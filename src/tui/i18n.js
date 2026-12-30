@@ -39,7 +39,7 @@ const en = {
   'common.delete': 'Delete',
   'common.none': '(none)',
   'common.noContent': '(no content)',
-  'common.searchPrompt': 'Search',
+  'common.searchPrompt': 'Search  (agent:codex  folder:api  #tag  when:7d  last week)',
   'folders.root': 'Root',
   'folders.new': 'New',
   'folders.backlog': 'Backlog',
@@ -141,7 +141,7 @@ const en = {
   // (matching README.md/AGENTS.md) with their one flywheel key each.
   'lifecycle.bar': (fg) =>
     `Capture·{${fg}-fg}s{/} → Organize·{${fg}-fg}o{/} → Learn·{${fg}-fg}w{/} → Reuse·{${fg}-fg}n{/}`,
-  'status.helpFallback': '. menu   ? all shortcuts   q quit',
+  'status.helpFallback': '/ search   . menu   ? all shortcuts   q quit',
 
   // sessions.js — scan
   'scan.inProgress': 'Scanning…',
@@ -325,6 +325,7 @@ const en = {
   'actions.title': 'What do you want to do?  (Esc to go back)',
   'actions.groupSession': 'SESSION',
   'actions.groupFolder': 'FOLDER',
+  'actions.groupAdvanced': 'ADVANCED',
   'actions.scan': 'Scan for new sessions',
   'actions.organize': 'Organize session (auto-file)',
   'actions.merge': 'Merge sessions',
@@ -430,7 +431,7 @@ const ko = {
   'common.delete': '삭제',
   'common.none': '(없음)',
   'common.noContent': '(내용 없음)',
-  'common.searchPrompt': '검색',
+  'common.searchPrompt': '검색  (agent:codex  folder:api  #태그  when:7d  지난주)',
   'folders.root': 'Root',
   'folders.new': 'New',
   'folders.backlog': '백로그',
@@ -520,7 +521,7 @@ const ko = {
   'lifecycle.bar': (fg) =>
     `캡처·{${fg}-fg}s{/} → 정리·{${fg}-fg}o{/} → 학습·{${fg}-fg}w{/} → 재사용·{${fg}-fg}n{/}`,
 
-  'status.helpFallback': '. 메뉴   ? 전체 단축키   q 종료',
+  'status.helpFallback': '/ 검색   . 메뉴   ? 전체 단축키   q 종료',
 
   'scan.inProgress': '스캔 중…',
   'scan.failed': (msg) => `스캔 실패: ${msg}`,
@@ -668,6 +669,7 @@ const ko = {
   'actions.title': '무엇을 할까요?  (Esc로 뒤로)',
   'actions.groupSession': 'SESSION',
   'actions.groupFolder': 'FOLDER',
+  'actions.groupAdvanced': '고급',
   'actions.scan': '새 세션 스캔',
   'actions.organize': '세션 정리 (자동 분류)',
   'actions.merge': '세션 병합',
@@ -772,7 +774,7 @@ Day to day, it's a simple loop: {${fg}-fg}s{/} capture → {${fg}-fg}o{/} organi
   {${fg}-fg}s{/}       Scan (mycelium scan, no CLI needed — captures new/changed sessions, no auto-filing; use \`o\` or \`mycelium organize\` to file them)
   {${fg}-fg}o{/}       Smart organize — scoped to wherever you're browsing (Root = unfiled only, a folder = itself + subfolders); suggests folders by content, may propose new folders too — all pre-checked, Enter applies everything, Space to uncheck any
   {${fg}-fg}k{/}       Knowledge review — reviews/refreshes KNOWLEDGE.md across every active folder at once and injects AGENTS.md on approval; reuses whatever the daemon already queued overnight, or computes fresh on the spot. Unrelated to Digest (d)
-  {${fg}-fg}/{/}       Full-text search
+  {${fg}-fg}/{/}       Search as you type — words, or filters: agent:codex, folder:api, #tag, when:today / 7d / month, last week
   {${fg}-fg}v{/}       Toggle to the Calendar tab — full screen, browse by day (press v again to return)
   {${fg}-fg}d{/}       View digests (open, then n/w to generate today/this week)
   {${fg}-fg}.{/}       Action menu — "what do you want to do?" for the selected session, with each key shown (don't want to memorize keys? start here)
@@ -802,17 +804,20 @@ Day to day, it's a simple loop: {${fg}-fg}s{/} capture → {${fg}-fg}o{/} organi
   {${fg}-fg}n{/}       Start a NEW task with this folder's context (new agent) — no prior conversation carried over, just the folder's accumulated knowledge. After picking an agent/directory, asks "open here" or "copy command" (paste into a separate terminal tab to run several sessions in parallel)
   {${fg}-fg}m{/} / {${fg}-fg}t{/}   Move to folder / edit tags
   {${fg}-fg}x{/}       Delete session (Mycelium record only, original log kept)
-  {${fg}-fg}p{/}       Pin part of the conversation as a clip — pick turns, kept verbatim even if the session is later deleted, and reflected by w
   {${fg}-fg}w{/}       Extract folder knowledge — preview then confirm
   {${fg}-fg}c{/}       View inherited context
   {${fg}-fg}i{/}       Inject into AGENTS.md — preview then confirm (n/h do this automatically; use i to refresh a session opened outside Mycelium)
   {${fg}-fg}Space{/}   Multi-select
   {${fg}-fg}*{/}       Select everything currently listed (press again to clear)
-  {${fg}-fg}Shift+M{/} Merge 2+ selected sessions into one (git-like — originals kept, just hidden; mycelium unmerge undoes it)
-  {${fg}-fg}Shift+S{/} Split (LLM-suggested topic boundaries, review before applying — pieces land in the same folder, original stays visible; mycelium unsplit undoes it)
   {${fg}-fg}Shift+O{/} Cycle sort order — recent (default) → title A-Z → agent
   {${fg}-fg}Shift+T{/} Pick a sort order directly — newest/oldest first, title A-Z/Z-A
   {${fg}-fg}Shift+H{/} Show sessions from one machine only (experimental; store synced across machines, see docs/sync.md)
+
+{bold}Advanced (sessions panel){/}
+
+  {${fg}-fg}p{/}       Pin part of the conversation as a clip — pick turns, kept verbatim even if the session is later deleted, and reflected by w
+  {${fg}-fg}Shift+M{/} Merge 2+ selected sessions into one (git-like — originals kept, just hidden; mycelium unmerge undoes it)
+  {${fg}-fg}Shift+S{/} Split (LLM-suggested topic boundaries, review before applying — pieces land in the same folder, original stays visible; mycelium unsplit undoes it)
 
 {bold}Detail panel{/}
 
@@ -853,7 +858,7 @@ ko['help.text'] = (fg, spore) => `{bold}Context Flywheel{/}
   {${fg}-fg}s{/}       스캔 (mycelium scan, CLI 없이 — 새/변경된 세션 캡처만, 자동 배치는 안 함; 배치는 o 또는 mycelium organize로)
   {${fg}-fg}o{/}       스마트 정리 — 지금 보고 있는 범위로 한정(Root=미분류만, 폴더 안=그 폴더+하위만), 새 폴더 제안도 가능 — 전부 체크된 채로 떠서 Enter만으로 전체 적용, 잘못된 것만 Space로 해제
   {${fg}-fg}k{/}       지식 검토 — 활동이 있었던 모든 폴더의 KNOWLEDGE.md를 한 번에 검토/갱신하고 승인 시 AGENTS.md에 주입. 데몬이 밤새 미리 계산해둔 게 있으면 재사용하고, 없으면 그 자리에서 계산. Digest(d)와는 무관
-  {${fg}-fg}/{/}       전문 검색
+  {${fg}-fg}/{/}       입력하는 대로 검색 — 단어 또는 필터: agent:codex, folder:api, #태그, when:today / 7d / month, 지난주
   {${fg}-fg}v{/}       캘린더 탭으로 전환 — 전체 화면, 날짜별로 탐색 (다시 v를 누르면 세션으로 복귀)
   {${fg}-fg}d{/}       다이제스트 보기 (열어서 n/w로 오늘/이번주 생성)
   {${fg}-fg}.{/}       액션 메뉴 — 선택한 세션에 "무엇을 할까요?"를 단축키와 함께 보여줌 (키 외우기 싫으면 여기서 시작)
@@ -883,17 +888,20 @@ ko['help.text'] = (fg, spore) => `{bold}Context Flywheel{/}
   {${fg}-fg}n{/}       이 폴더 컨텍스트로 새 작업 시작 (새 에이전트) — 이전 대화는 안 넘어가고 폴더에 쌓인 지식만. 에이전트/디렉터리 선택 후 "여기서 열기" 또는 "명령어 복사" 선택 (복사하면 다른 터미널 탭에 붙여넣어 여러 세션을 동시에 실행 가능)
   {${fg}-fg}m{/} / {${fg}-fg}t{/}   폴더 이동 / 태그 편집
   {${fg}-fg}x{/}       세션 삭제 (Mycelium 저장소에서만, 원본 로그 유지)
-  {${fg}-fg}p{/}       대화 일부를 클립으로 고정 — 턴을 골라 원문 그대로 보관 (세션을 지워도 남음), w 지식 추출에 반영
   {${fg}-fg}w{/}       폴더 지식 추출 — 미리보기 후 확인
   {${fg}-fg}c{/}       상속 컨텍스트 보기
   {${fg}-fg}i{/}       AGENTS.md에 주입 — 미리보기 후 확인 (n/h는 자동으로 함; Mycelium 밖에서 연 세션 새로고침용)
   {${fg}-fg}Space{/}   다중 선택
   {${fg}-fg}*{/}       현재 목록 전체 선택 (다시 누르면 전체 해제)
-  {${fg}-fg}Shift+M{/} 선택한 세션 2개 이상 병합 (git처럼 — 원본은 안 지워지고 숨겨질 뿐, mycelium unmerge로 되돌리기)
-  {${fg}-fg}Shift+S{/} 분할 (LLM이 세션을 나눌 지점 제안, 검토 후 적용 — 조각은 원본과 같은 폴더에 생성, 원본은 그대로 목록에 남음; mycelium unsplit로 되돌리기)
   {${fg}-fg}Shift+O{/} 정렬 순서 전환 — 최신순(기본) → 제목순(A-Z) → 에이전트순
   {${fg}-fg}Shift+T{/} 정렬 방식 직접 선택 — 최신순/오래된순, 제목 A-Z/Z-A
   {${fg}-fg}Shift+H{/} 한 컴퓨터의 세션만 보기 (실험적 기능, 여러 컴퓨터로 동기화한 저장소용, docs/sync.md)
+
+{bold}고급 (세션 패널){/}
+
+  {${fg}-fg}p{/}       대화 일부를 클립으로 고정 — 턴을 골라 원문 그대로 보관 (세션을 지워도 남음), w 지식 추출에 반영
+  {${fg}-fg}Shift+M{/} 선택한 세션 2개 이상 병합 (git처럼 — 원본은 안 지워지고 숨겨질 뿐, mycelium unmerge로 되돌리기)
+  {${fg}-fg}Shift+S{/} 분할 (LLM이 세션을 나눌 지점 제안, 검토 후 적용 — 조각은 원본과 같은 폴더에 생성, 원본은 그대로 목록에 남음; mycelium unsplit로 되돌리기)
 
 {bold}상세 패널{/}
 

@@ -10,7 +10,7 @@
 import { join, dirname } from 'node:path';
 import { mkdirSync, existsSync, renameSync, rmSync, readdirSync, writeFileSync } from 'node:fs';
 import { ensureDirs, TREE_DIR } from '../paths.js';
-import { saveRaw, allRaw } from '../scanner.js';
+import { saveRaw, allRaw, loadRaw } from '../scanner.js';
 
 // _archive (anything manually filed there) is deliberately hidden from the
 // TUI by default — it's a bin for things you don't want in your way, not a
@@ -152,4 +152,46 @@ export function deleteFolder(folderPath, { reassignTo = null } = {}) {
   const dir = folderDir(folderPath);
   if (existsSync(dir)) rmSync(dir, { recursive: true, force: true });
   return { ok: true, moved: affected.length, reassignTo, affected };
+}
+
+/** Remove a folder nothing is left in: no session, subfolder or KNOWLEDGE.md. Anything else stays. */
+export function removeIfEmpty(folderPath) {
+  if (!folderPath) return false;
+  const dir = folderDir(folderPath);
+  if (!existsSync(dir) || readdirSync(dir).some((name) => name !== KEEP_FILE)) return false;
+  if (allRaw().some((n) => isInSubtree(n.folder, folderPath))) return false;
+  rmSync(dir, { recursive: true, force: true });
+  return true;
+}
+
+/**
+ * Folders that hold a single session and nothing else (no subfolder, no
+ * knowledge), so they split the parent without grouping anything. Top-level
+ * folders have no parent to go to and are left out.
+ */
+export function smallFolders() {
+  const bySession = new Map();
+  for (const n of allRaw()) {
+    if (!n.folder || isArchive(n.folder)) continue;
+    bySession.set(n.folder, [...(bySession.get(n.folder) || []), n]);
+  }
+  const dirs = [...listTreeDirs(), ...bySession.keys()]; // a folder can exist only on its sessions
+  return [...bySession]
+    .filter(([folder, sessions]) => {
+      if (sessions.length !== 1 || !folder.includes('/')) return false;
+      if (dirs.some((d) => d.startsWith(folder + '/'))) return false;
+      const dir = folderDir(folder);
+      return !existsSync(dir) || !readdirSync(dir).some((name) => name !== KEEP_FILE);
+    })
+    .map(([folder, [n]]) => ({ folder, parent: folder.split('/').slice(0, -1).join('/'), id: n.id, title: n.extracted.title || null }));
+}
+
+/** Merge a one-session folder into its parent: a structural change like renameFolder(), so organizedBy is kept. */
+export function foldFolder({ folder, parent, id }) {
+  const n = loadRaw(id);
+  if (!n || n.folder !== folder) return false;
+  n.folder = parent;
+  saveRaw(n);
+  removeIfEmpty(folder);
+  return true;
 }

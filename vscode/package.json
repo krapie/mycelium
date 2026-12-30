@@ -49,9 +49,8 @@
   "main": "./extension.js",
   "activationEvents": [
     "onView:mycelium.searchBox",
+    "onView:mycelium.calendarBox",
     "onView:mycelium.actions",
-    "onView:mycelium.workspace",
-    "onView:mycelium.recent",
     "onView:mycelium.folders",
     "onStartupFinished"
   ],
@@ -80,23 +79,19 @@
           "name": "%view.search%",
           "type": "webview",
           "when": "!mycelium.cliMissing && !mycelium.cliOutdated && !mycelium.nodeMissing",
-          "initialSize": 320
+          "initialSize": 560
+        },
+        {
+          "id": "mycelium.calendarBox",
+          "name": "%view.calendar%",
+          "type": "webview",
+          "when": "!mycelium.cliMissing && !mycelium.cliOutdated && !mycelium.nodeMissing",
+          "initialSize": 255
         },
         {
           "id": "mycelium.actions",
           "name": "%view.actions%",
-          "when": "!mycelium.cliMissing && !mycelium.cliOutdated && !mycelium.nodeMissing",
-          "initialSize": 190
-        },
-        {
-          "id": "mycelium.recent",
-          "name": "%view.recent%",
-          "initialSize": 260
-        },
-        {
-          "id": "mycelium.workspace",
-          "name": "%view.workspace%",
-          "visibility": "collapsed"
+          "when": "mycelium.cliMissing || mycelium.cliOutdated || mycelium.nodeMissing"
         },
         {
           "id": "mycelium.folders",
@@ -112,12 +107,7 @@
         "when": "mycelium.cliMissing"
       },
       {
-        "view": "mycelium.workspace",
-        "contents": "%welcome.cli%",
-        "when": "mycelium.cliMissing"
-      },
-      {
-        "view": "mycelium.recent",
+        "view": "mycelium.actions",
         "contents": "%welcome.cli%",
         "when": "mycelium.cliMissing"
       },
@@ -127,27 +117,12 @@
         "when": "!mycelium.cliMissing && !mycelium.cliOutdated && !mycelium.nodeMissing && mycelium.storeEmpty"
       },
       {
-        "view": "mycelium.workspace",
-        "contents": "%welcome.workspace%",
-        "when": "!mycelium.cliMissing && !mycelium.cliOutdated && !mycelium.nodeMissing"
-      },
-      {
-        "view": "mycelium.recent",
-        "contents": "%welcome.recent%",
-        "when": "!mycelium.cliMissing && !mycelium.cliOutdated && !mycelium.nodeMissing"
-      },
-      {
         "view": "mycelium.folders",
         "contents": "%welcome.outdated%",
         "when": "mycelium.cliOutdated"
       },
       {
-        "view": "mycelium.workspace",
-        "contents": "%welcome.outdated%",
-        "when": "mycelium.cliOutdated"
-      },
-      {
-        "view": "mycelium.recent",
+        "view": "mycelium.actions",
         "contents": "%welcome.outdated%",
         "when": "mycelium.cliOutdated"
       },
@@ -157,12 +132,7 @@
         "when": "mycelium.nodeMissing"
       },
       {
-        "view": "mycelium.workspace",
-        "contents": "%welcome.node%",
-        "when": "mycelium.nodeMissing"
-      },
-      {
-        "view": "mycelium.recent",
+        "view": "mycelium.actions",
         "contents": "%welcome.node%",
         "when": "mycelium.nodeMissing"
       }
@@ -369,6 +339,16 @@
         "command": "mycelium.resumeInTerminal",
         "title": "%cmd.resumeTerminal%",
         "category": "Mycelium"
+      },
+      {
+        "command": "mycelium.autoHistory",
+        "title": "%cmd.autoHistory%",
+        "category": "Mycelium"
+      },
+      {
+        "command": "mycelium.foldFolders",
+        "title": "%cmd.foldFolders%",
+        "category": "Mycelium"
       }
     ],
     "menus": {
@@ -446,14 +426,74 @@
           "group": "1_more@1"
         },
         {
-          "command": "mycelium.refresh",
-          "when": "view == mycelium.workspace",
-          "group": "navigation@9"
+          "command": "mycelium.newAgent",
+          "when": "view == mycelium.searchBox",
+          "group": "navigation@1"
+        },
+        {
+          "command": "mycelium.runAll",
+          "when": "view == mycelium.searchBox",
+          "group": "1_work@1"
+        },
+        {
+          "command": "mycelium.scan",
+          "when": "view == mycelium.searchBox",
+          "group": "1_work@2"
+        },
+        {
+          "command": "mycelium.autotagAll",
+          "when": "view == mycelium.searchBox",
+          "group": "1_work@3"
+        },
+        {
+          "command": "mycelium.organize",
+          "when": "view == mycelium.searchBox",
+          "group": "1_work@4"
+        },
+        {
+          "command": "mycelium.extractKnowledge",
+          "when": "view == mycelium.searchBox",
+          "group": "1_work@5"
+        },
+        {
+          "command": "mycelium.foldFolders",
+          "when": "view == mycelium.searchBox",
+          "group": "1_work@6"
+        },
+        {
+          "command": "mycelium.backlogAdd",
+          "when": "view == mycelium.searchBox",
+          "group": "1_work@7"
+        },
+        {
+          "command": "mycelium.autoHistory",
+          "when": "view == mycelium.searchBox",
+          "group": "2_upkeep@1"
+        },
+        {
+          "command": "mycelium.autoApprove",
+          "when": "view == mycelium.searchBox",
+          "group": "2_upkeep@2"
+        },
+        {
+          "command": "mycelium.upkeepMenu",
+          "when": "view == mycelium.searchBox",
+          "group": "2_upkeep@3"
+        },
+        {
+          "command": "mycelium.calendar",
+          "when": "view == mycelium.searchBox && config.mycelium.experimental.calendar",
+          "group": "3_more@1"
         },
         {
           "command": "mycelium.refresh",
-          "when": "view == mycelium.recent",
-          "group": "navigation@9"
+          "when": "view == mycelium.searchBox",
+          "group": "3_more@2"
+        },
+        {
+          "command": "mycelium.openGuide",
+          "when": "view == mycelium.searchBox",
+          "group": "3_more@3"
         }
       ],
       "view/item/context": [
@@ -505,12 +545,12 @@
         {
           "command": "mycelium.handoff",
           "when": "view =~ /^mycelium\\./ && viewItem =~ /^(session|product)$/",
-          "group": "1_use@2"
+          "group": "1_use@3"
         },
         {
           "command": "mycelium.copyHandoffPrompt",
           "when": "view =~ /^mycelium\\./ && viewItem =~ /^(session|product)$/",
-          "group": "1_use@3"
+          "group": "1_use@4"
         },
         {
           "command": "mycelium.move",
@@ -570,7 +610,64 @@
         {
           "command": "mycelium.resumeInTerminal",
           "when": "view =~ /^mycelium\\./ && viewItem == session",
-          "group": "1_use@1b"
+          "group": "1_use@2"
+        }
+      ],
+      "webview/context": [
+        {
+          "command": "mycelium.backlogStart",
+          "when": "webviewId == 'mycelium.searchBox' && webviewSection == backlog",
+          "group": "1_use@1"
+        },
+        {
+          "command": "mycelium.backlogEdit",
+          "when": "webviewId == 'mycelium.searchBox' && webviewSection == backlog",
+          "group": "1_use@2"
+        },
+        {
+          "command": "mycelium.resume",
+          "when": "webviewId == 'mycelium.searchBox' && webviewSection == session",
+          "group": "1_use@1"
+        },
+        {
+          "command": "mycelium.handoff",
+          "when": "webviewId == 'mycelium.searchBox' && webviewSection =~ /^(session|product)$/",
+          "group": "1_use@3"
+        },
+        {
+          "command": "mycelium.copyHandoffPrompt",
+          "when": "webviewId == 'mycelium.searchBox' && webviewSection =~ /^(session|product)$/",
+          "group": "1_use@4"
+        },
+        {
+          "command": "mycelium.move",
+          "when": "webviewId == 'mycelium.searchBox' && webviewSection =~ /^(session|product|backlog)$/",
+          "group": "2_organize@1"
+        },
+        {
+          "command": "mycelium.tag",
+          "when": "webviewId == 'mycelium.searchBox' && webviewSection =~ /^(session|product|backlog)$/",
+          "group": "2_organize@2"
+        },
+        {
+          "command": "mycelium.autotag",
+          "when": "webviewId == 'mycelium.searchBox' && webviewSection =~ /^(session|product)$/",
+          "group": "2_organize@3"
+        },
+        {
+          "command": "mycelium.copyId",
+          "when": "webviewId == 'mycelium.searchBox' && webviewSection =~ /^(session|product|backlog)$/",
+          "group": "3_misc@1"
+        },
+        {
+          "command": "mycelium.delete",
+          "when": "webviewId == 'mycelium.searchBox' && webviewSection =~ /^(session|product|backlog)$/",
+          "group": "4_danger@1"
+        },
+        {
+          "command": "mycelium.resumeInTerminal",
+          "when": "webviewId == 'mycelium.searchBox' && webviewSection == session",
+          "group": "1_use@2"
         }
       ]
     },
@@ -842,6 +939,21 @@
             "%config.claudeOpenIn.terminal%"
           ],
           "description": "%config.claudeOpenIn%"
+        },
+        "mycelium.knowledgeOnStart": {
+          "type": "string",
+          "default": "auto",
+          "enum": [
+            "auto",
+            "ask",
+            "off"
+          ],
+          "enumDescriptions": [
+            "%config.knowledgeOnStart.auto%",
+            "%config.knowledgeOnStart.ask%",
+            "%config.knowledgeOnStart.off%"
+          ],
+          "description": "%config.knowledgeOnStart%"
         }
       }
     }

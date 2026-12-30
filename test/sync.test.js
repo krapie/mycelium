@@ -421,3 +421,12 @@ test('the git check does not depend on the current directory still existing', { 
     process.chdir(here);
   }
 });
+
+test('a store set up for sync before local/ existed stops tracking it, once', async () => {
+  const { registerMergeDrivers } = await import('../src/sync/git.js');
+  const path = join(process.env.MYCELIUM_HOME, '.gitignore');
+  writeFileSync(path, 'db/\nmine\n');
+  await registerMergeDrivers();
+  await registerMergeDrivers();
+  assert.equal(readFileSync(path, 'utf8'), 'db/\nmine\nlocal/\n');
+});

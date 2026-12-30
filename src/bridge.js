@@ -16,13 +16,15 @@ import { organizeLimit, loadConfig, saveConfig } from './config.js';
 import { listTreeDirs } from './organize.js';
 import {
   buildKnowledgeText,
+  currentKnowledge,
   proposeKnowledgeRefreshes,
   writeKnowledgeText,
   pendingKnowledgeReviews,
   promoteKnowledge,
   dismissPendingKnowledge,
 } from './insight.js';
-import { mkdir, move, tag, deleteSession, setContent, reviewablePlacements, applyPlacements, clearSuggestions, pendingSuggestions } from './organize.js';
+import { mkdir, move, tag, deleteSession, setContent, reviewablePlacements, applyPlacements, clearSuggestions, pendingSuggestions, smallFolders, foldFolder } from './organize.js';
+import { listHistory, historyDiff, undoHistory, appliedToday, recordMove } from './history.js';
 import { daemonStatus, spawnDetachedDaemon, stopDetachedDaemon, approveQueued } from './daemon.js';
 import { createBacklog, buildBacklogSeed, markBacklogEntered } from './backlog.js';
 import { isBacklog } from './schema.js';
@@ -31,7 +33,7 @@ import { buildHandoff } from './handoff.js';
 import { AGENTS, which, resumeCommandLine, newCommandLine } from './agents.js';
 import { existsSync, readFileSync } from 'node:fs';
 import { join, delimiter } from 'node:path';
-import { isSafeFolderPath, HOME, TREE_DIR } from './paths.js';
+import { isSafeFolderPath, HOME, TREE_DIR, UPKEEP_STATE_PATH } from './paths.js';
 import * as data from './tui/data.js';
 
 /**
@@ -92,15 +94,15 @@ const lineageOf = (n) => ({
 // request a progress line belongs to.
 export const LONG = new Set(['autotag', 'organizeSuggest', 'knowledgeBuild', 'knowledgePropose']);
 
-const reporter = (ctx, params) => (info) => ctx.notify('progress', { token: params.token, ...info });
-
-const currentKnowledge = (folder) => {
+const lastScanAt = () => {
   try {
-    return readFileSync(join(TREE_DIR, ...folder.split('/'), 'KNOWLEDGE.md'), 'utf8');
+    return JSON.parse(readFileSync(UPKEEP_STATE_PATH, 'utf8')).lastScanAt || null;
   } catch {
-    return '';
+    return null; // no upkeep has run yet
   }
 };
+
+const reporter = (ctx, params) => (info) => ctx.notify('progress', { token: params.token, ...info });
 
 // `extraPath` (directories) lets a client that knows more about the user's
 // PATH than this process was started with — the editor, which may never have
@@ -349,7 +351,7 @@ export const METHODS = {
   knowledgeBuild: llmStep(async ({ folder }) => {
     safeFolder(folder);
     const gen = ok(await buildKnowledgeText(folder));
-    return { folder, text: gen.text, count: gen.count, current: currentKnowledge(folder) };
+    return { folder, text: gen.text, count: gen.count, current: currentKnowledge(folder) || '' };
   }),
 
   // Stages proposals for every folder active on `date` (default today), the
@@ -367,7 +369,7 @@ export const METHODS = {
   },
 
   // The daemon's overnight proposals waiting for a human to look at them.
-  knowledgePending: () => pendingKnowledgeReviews().map((r) => ({ folder: r.folder, text: r.text, current: currentKnowledge(r.folder) })),
+  knowledgePending: () => pendingKnowledgeReviews().map((r) => ({ folder: r.folder, text: r.text, current: currentKnowledge(r.folder) || '' })),
 
   knowledgePromote: ({ folder }) => ok(promoteKnowledge(safeFolder(folder))),
 
@@ -379,7 +381,7 @@ export const METHODS = {
   // whether it approves its own suggestions and knowledge updates.
   upkeepStatus: () => {
     const cfg = loadConfig();
-    return { ...daemonStatus(), suggestions: pendingSuggestions().length, knowledge: pendingKnowledgeReviews().length, autoApprove: !!(cfg.autoApproveSmartOrganize && cfg.autoApproveKnowledge) };
+    return { ...daemonStatus(), suggestions: pendingSuggestions().length, knowledge: pendingKnowledgeReviews().length, autoApprove: !!(cfg.autoApproveSmartOrganize && cfg.autoApproveKnowledge), appliedToday: appliedToday(), lastScanAt: lastScanAt() };
   },
 
   // Turning it on also applies what is already queued. The daemon reads the
@@ -396,6 +398,32 @@ export const METHODS = {
   upkeepStart: () => spawnDetachedDaemon(),
 
   upkeepStop: () => stopDetachedDaemon(),
+
+  // --- What upkeep applied on its own, and taking it back (history.js) ---
+
+  autoHistory: ({ limit } = {}) => listHistory({ limit }),
+
+  autoHistoryDiff: ({ id }) => ok(historyDiff(id)),
+
+  // skipped: [{id, reason}], 'changed' when something newer would be lost.
+  autoUndo: ({ ids }) => {
+    need(Array.isArray(ids) && ids.length, 'no changes given');
+    const { undone, skipped, touched } = undoHistory(ids);
+    if (touched.length) data.refreshMany(touched);
+    return { undone, skipped };
+  },
+
+  // Folders with one session in them, which could be merged into their parent.
+  smallFolders: () => smallFolders(),
+
+  // Only folders that still qualify; recorded in the history, so it can be undone.
+  foldFolders: ({ folders }) => {
+    need(Array.isArray(folders) && folders.length, 'no folders given');
+    const folded = smallFolders().filter((f) => folders.includes(f.folder) && foldFolder(f));
+    for (const f of folded) recordMove({ session: f.id, from: f.folder, to: f.parent, reason: 'folded' });
+    if (folded.length) data.refreshMany(folded.map((f) => f.id));
+    return { folded: folded.length };
+  },
 
   // Best-effort: ends the in-flight claude/codex children; the caller's
   // consecutive-failure breaker then stops the rest of the batch.

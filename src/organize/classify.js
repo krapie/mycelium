@@ -386,6 +386,99 @@ export async function suggestPlacements({
   return { ok: true, placements, error: firstError || undefined, stoppedEarly };
 }
 
+// How many leftover sessions one grouping prompt covers, newest first.
+const NEW_TOPIC_SESSIONS = 60;
+const NEW_FOLDER_DEPTH = 3;
+const sameName = (folder) => folder.normalize('NFC').toLowerCase(); // macOS and Windows would put both in one directory
+
+function newTopicPrompt(folders, sessionBlock, locale) {
+  if (locale === 'ko') {
+    return `아래 세션들은 기존 폴더 중 어디에도 맞지 않았다. 같은 프로젝트나 주제를 다루는 세션이 2개 이상 있으면 새 폴더로 묶어라.
+
+기존 폴더:
+${folders.map((f) => `- ${f}`).join('\n') || '(없음)'}
+
+세션:
+${sessionBlock}
+
+- 세션이 2개 이상 모이는 주제만 폴더로 만들어라. 하나뿐인 세션은 빼라.
+- 막연히 비슷한 것이 아니라 분명히 같은 프로젝트나 주제일 때만 묶어라. 애매하면 빼라.
+- 기존 폴더의 이름 짓는 방식을 따르고, 어울리는 상위 폴더가 있으면 그 아래에 두어라(예: "상위/새주제"). "기타"나 "잡담" 같은 이름은 쓰지 마라.
+- 묶을 것이 없으면 folders를 빈 배열로 해라.
+
+출력 형식(JSON만, 다른 설명 없이):
+{"folders":[{"folder":"...", "ids":["...","..."], "reason":"짧은 이유"}]}`;
+  }
+  return `None of the existing folders fit the sessions below. Where two or more of them are about the same project or topic, group them into a new folder.
+
+Existing folders:
+${folders.map((f) => `- ${f}`).join('\n') || '(none)'}
+
+Sessions:
+${sessionBlock}
+
+- Only make a folder for a topic with at least two sessions. Leave out a session that is alone.
+- Group sessions only when they are clearly the same project or topic, not just vaguely alike. If in doubt, leave them out.
+- Name folders the way the existing ones are named, and put the new one under an existing parent where one suits it (e.g. "parent/new-topic"). No catch-all names like "misc" or "other".
+- If nothing belongs together, return an empty folders array.
+
+Output format (JSON only, no other explanation):
+{"folders":[{"folder":"...", "ids":["...","..."], "reason":"short reason"}]}`;
+}
+
+/**
+ * New folders for topics no existing folder covers. suggestPlacements() asks
+ * about one session at a time against the folders there are, so a new project
+ * stayed unfiled for good; this looks at what it left over, together. Same
+ * placement shape, for queueSuggestions().
+ *
+ * `since` (ms): only ask when some leftover was classified after it, i.e.
+ * when this run added one. The rest have been through this prompt already.
+ */
+export async function suggestNewFolders({ since = 0 } = {}) {
+  const all = allRaw();
+  const left = classificationCandidates({ folder: null, sessions: all })
+    .filter((n) => n.lastClassifiedAt && n.extracted.summary && !n.suggestedFolder && n.kind !== 'backlog' && !isSuperseded(n))
+    .sort((a, b) => (b.startedAt || '').localeCompare(a.startedAt || ''))
+    .slice(0, NEW_TOPIC_SESSIONS);
+  if (left.length < 2 || !left.some((n) => Date.parse(n.lastClassifiedAt) >= since)) return { ok: true, placements: [] };
+
+  const folders = [...new Set([...listTreeDirs(), ...all.map((n) => n.folder).filter(Boolean)])].filter((f) => !isArchive(f)).sort();
+  let reply;
+  try {
+    reply = await complete(newTopicPrompt(folders, left.map((n) => `- id:${n.id} ${n.extracted.summary}`).join('\n'), contentLocale()));
+  } catch (err) {
+    return { ok: false, placements: [], error: `LLM failed: ${err.message}` };
+  }
+  const taken = new Set(folders.map(sameName));
+  const free = new Set(left.map((n) => n.id));
+  const placements = [];
+  const groups = parseJsonReply(reply)?.folders;
+  for (const g of Array.isArray(groups) ? groups : []) {
+    if (!isSafeFolderPath(g?.folder) || g.folder.startsWith('_') || g.folder.split('/').length > NEW_FOLDER_DEPTH) continue;
+    if (taken.has(sameName(g.folder))) continue; // already judged not to fit
+    const ids = [...new Set(Array.isArray(g.ids) ? g.ids : [])].filter((id) => free.has(id));
+    if (ids.length < 2) continue;
+    taken.add(sameName(g.folder));
+    for (const id of ids) {
+      free.delete(id);
+      placements.push({ id, folder: g.folder, reason: g.reason || '', isNew: true });
+    }
+  }
+  return { ok: true, placements };
+}
+
+/**
+ * Placements minus those that would open a new folder for one unfiled
+ * session. For runs nobody reviews: such a session waits, and
+ * suggestNewFolders() files it once a second one like it turns up.
+ */
+export function withoutLoneNewFolders(placements) {
+  const size = new Map();
+  for (const p of placements) if (p.folder) size.set(p.folder, (size.get(p.folder) || 0) + 1);
+  return placements.filter((p) => !p.isNew || size.get(p.folder) > 1 || loadRaw(p.id)?.folder);
+}
+
 /** Queue computed placements onto the session records themselves, so they
  * survive across daemon cycles / process restarts — the TUI's `o` key and
  * `mycelium organize --smart` both check this before recomputing. */

@@ -8,7 +8,7 @@
  */
 
 import { execFile } from 'node:child_process';
-import { existsSync, mkdirSync, writeFileSync } from 'node:fs';
+import { existsSync, mkdirSync, writeFileSync, readFileSync } from 'node:fs';
 import { homedir } from 'node:os';
 import { join } from 'node:path';
 import { fileURLToPath } from 'node:url';
@@ -27,7 +27,7 @@ export const BRANCH = 'main';
 // Machine-local files. db/ is a derived index that every machine rebuilds
 // from raw/ (and sqlite files corrupt when merged as blobs); config.json
 // holds per-machine choices like locale, machineName and the worker flag.
-const GITIGNORE = ['db/', 'config.json', 'daemon.pid', 'daemon.log', 'sync.lock', ''].join('\n');
+const GITIGNORE = ['db/', 'config.json', 'daemon.pid', 'daemon.log', 'sync.lock', 'local/', ''].join('\n');
 
 const GITATTRIBUTES = [
   'raw/*.json merge=mycelium-session',
@@ -143,6 +143,7 @@ export function machineBranch(name = machineName()) {
  * when Node is upgraded or Mycelium is reinstalled.
  */
 export async function registerMergeDrivers() {
+  ignoreLocalDir();
   const cli = fileURLToPath(new URL('../cli.js', import.meta.url));
   const cmd = (kind) => `"${process.execPath}" "${cli}" sync merge-driver ${kind} %O %A %B %P`;
   for (const [name, label] of [
@@ -153,6 +154,14 @@ export async function registerMergeDrivers() {
     await git(['config', `merge.${name}.name`, label]);
     await git(['config', `merge.${name}.driver`, cmd(name.replace('mycelium-', ''))]);
   }
+}
+
+// A store whose sync was set up before local/ existed has a .gitignore without it.
+function ignoreLocalDir() {
+  const path = join(HOME, '.gitignore');
+  const text = existsSync(path) ? readFileSync(path, 'utf8') : '';
+  if (text.split('\n').includes('local/')) return;
+  writeFileSync(path, `${text}${text && !text.endsWith('\n') ? '\n' : ''}local/\n`);
 }
 
 /** `mycelium sync host <path>` — the central repo every machine syncs through. */

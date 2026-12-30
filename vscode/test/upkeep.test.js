@@ -14,15 +14,16 @@ const Module = require('node:module');
 
 const fake = {
   EventEmitter: class { constructor() { this.event = () => {}; } fire() {} },
-  ThemeIcon: class {}, ThemeColor: class {}, env: { language: 'en', shell: '/bin/zsh' },
+  ThemeIcon: class {}, ThemeColor: class {}, TreeItem: class { constructor(label) { this.label = label; } }, TreeItemCollapsibleState: { None: 0 }, env: { language: 'en', shell: '/bin/zsh' },
   workspace: { getConfiguration: () => ({ get: () => undefined }) },
-  window: {},
+  StatusBarAlignment: { Left: 1, Right: 2 },
+  window: { createStatusBarItem: (id) => ({ id, visible: false, show() { this.visible = true; }, hide() { this.visible = false; }, dispose() {} }) },
 };
 const orig = Module._load;
 Module._load = function (request, ...rest) { return request === 'vscode' ? fake : orig.call(this, request, ...rest); };
 const { upkeepDecision, readyCount, isOldCli, describeStatus } = require('../src/upkeep.js');
 const { strings } = require('../src/i18n.js');
-const { visible } = require('../src/actions.js');
+const { statusItems, StatusBar } = require('../src/status-bar.js');
 Module._load = orig;
 
 test('"on" starts the daemon every time; "off" never touches it', () => {
@@ -48,21 +49,24 @@ test('only an "unknown method" error means the CLI is too old', () => {
   assert.equal(isOldCli(undefined), false);
 });
 
-test('while upkeep runs, scan and summarize are not offered as chores', () => {
-  const on = { pending: 0, upkeep: true };
-  const off = { pending: 0, upkeep: false };
-  assert.equal(visible('scan', on), false);
-  assert.equal(visible('summarize', on), false);
-  assert.equal(visible('scan', off), true);
-  assert.equal(visible('runAll', on), true);
-  assert.equal(visible('organize', on), true);
+test('the status bar says only what there is to say, and nothing without a CLI', () => {
+  const bar = new StatusBar({ language: 'en' });
+  const quiet = { upkeep: true, pending: 0, suggestions: 0, appliedToday: 0 };
+  const shown = (stats) => { bar.set(stats); return [...bar.items.values()].filter((i) => i.visible).map((i) => i.text); };
+  assert.deepEqual(shown(quiet), ['$(pulse) Upkeep on']);
+  assert.deepEqual(shown({ ...quiet, upkeep: false }), ['$(pulse) Upkeep off']);
+  assert.deepEqual(shown({ ...quiet, appliedToday: 2 }), ['$(pulse) Upkeep on', '$(history) 2 applied today']);
+  assert.deepEqual(shown({ ...quiet, suggestions: 1, pending: 3 }), ['$(pulse) Upkeep on', '$(wand) 1 suggested', '$(bell-dot) 3 to review']);
+  assert.deepEqual(shown(null), []);
 });
 
-test('review shows only with something waiting; calendar only when enabled', () => {
-  assert.equal(visible('review', { pending: 0 }), false);
-  assert.equal(visible('review', { pending: 2 }), true);
-  assert.equal(visible('calendar', {}, false), false);
-  assert.equal(visible('calendar', {}, true), true);
+test('every status bar entry has its text, tooltip and command in both languages', () => {
+  for (const language of ['en', 'ko']) {
+    const items = statusItems({ upkeep: true, pending: 1, suggestions: 1, appliedToday: 5, lastScanAt: '2026-07-15T11:55:00Z', upkeepLine: 'Running (pid 4)' }, language);
+    assert.equal(items.length, 4);
+    for (const i of items) assert.ok(i.text && i.tooltip && i.name && i.command && !/undefined/.test(i.text + i.tooltip), i.id);
+    assert.match(items[0].tooltip, /Running \(pid 4\)[\s\S]*(Last scan|마지막 스캔): .*\d/);
+  }
 });
 
 test('describeStatus says whether the daemon runs, which process, and what is queued', () => {

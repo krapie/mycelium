@@ -64,7 +64,7 @@ test('has previous/next/today controls; Korean follows the language', () => {
   assert.match(h, /data-action="month" data-delta="1"/);
   assert.match(h, /data-action="today">Today/);
   const ko = render({ language: 'ko', counts: { 3: 2 }, selected: '2026-10-03', rows: [row()] });
-  assert.match(ko, /<h1>10월 2026<\/h1>/);
+  assert.match(ko, /<h1>2026년 10월<\/h1>/);
   assert.match(ko, /<span class="wd">일<\/span>/);
   assert.match(ko, /<h2>10월 3일 · 세션 1개<\/h2>/);
   assert.match(ko, /data-action="today">오늘/);

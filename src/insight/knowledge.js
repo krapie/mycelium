@@ -8,7 +8,7 @@
  */
 
 import { join } from 'node:path';
-import { writeFileSync, readFileSync, existsSync, mkdirSync, rmSync } from 'node:fs';
+import { writeFileSync, readFileSync, existsSync, mkdirSync, rmSync, statSync } from 'node:fs';
 import { complete, mapConcurrent } from '../llm.js';
 import { allRaw } from '../scanner.js';
 import { isBacklog } from '../schema.js';
@@ -124,6 +124,19 @@ export function writeKnowledgeText(folder, text) {
   return { ok: true, path, folder };
 }
 
+/** The folder's KNOWLEDGE.md, or null when it has none. */
+export function currentKnowledge(folder) {
+  const path = join(TREE_DIR, ...folder.split('/'), 'KNOWLEDGE.md');
+  return existsSync(path) ? readFileSync(path, 'utf8') : null;
+}
+
+/** Put an earlier KNOWLEDGE.md back; null means the folder had none. */
+export function restoreKnowledge(folder, text) {
+  if (text !== null) return writeKnowledgeText(folder, text);
+  rmSync(join(TREE_DIR, ...folder.split('/'), 'KNOWLEDGE.md'), { force: true });
+  return { ok: true, folder };
+}
+
 function pendingKnowledgePath(folder) {
   return join(TREE_DIR, ...folder.split('/'), 'KNOWLEDGE.pending.md');
 }
@@ -151,7 +164,7 @@ export function writePendingKnowledgeText(folder, text) {
 export function pendingKnowledgeReviews() {
   return listTreeDirs()
     .filter((folder) => existsSync(pendingKnowledgePath(folder)))
-    .map((folder) => ({ folder, text: readFileSync(pendingKnowledgePath(folder), 'utf8') }));
+    .map((folder) => ({ folder, text: readFileSync(pendingKnowledgePath(folder), 'utf8'), stagedAt: statSync(pendingKnowledgePath(folder)).mtime.toISOString() }));
 }
 
 /** Approve a pending proposal: promote it to the real KNOWLEDGE.md, then

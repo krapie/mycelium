@@ -10,7 +10,7 @@
 'use strict';
 const vscode = require('vscode');
 const { transcriptMarkdown } = require('./markdown.js');
-const { agentKey } = require('./format.js');
+const { agentKey, mainFolder } = require('./format.js');
 const { strings } = require('./i18n.js');
 const { openLaunch, panelWanted } = require('./open-session.js');
 const { isClaudeSession, forWindow } = require('./claude-code.js');
@@ -19,6 +19,7 @@ const { launchDir, relatedTo, enqueue, pending, withdraw } = require('./launch.j
 const { workspaceDirs } = require('./views.js');
 const { registerAi } = require('./ai.js');
 const { registerUpkeep } = require('./upkeep.js');
+const { registerHistory } = require('./history.js');
 const { formatDiagnostics } = require('./diagnostics.js');
 const { resolveCli } = require('./cli-path.js');
 const os = require('os');
@@ -240,20 +241,33 @@ function register(ctx, { client, panel, calendar, search, refresh, foldersView, 
     vscode.window.setStatusBarMessage('Mycelium: handoff prompt copied', 3000);
   });
 
+  // Puts what earlier sessions learned into the project's AGENTS.md before an
+  // agent starts there: the chosen folder's knowledge, or that of the folder
+  // most of this directory's sessions are filed in. False = cancelled.
+  const giveKnowledge = async (dir, chosen) => {
+    const mode = vscode.workspace.getConfiguration('mycelium').get('knowledgeOnStart');
+    if (mode === 'off') return true;
+    const folder = chosen || mainFolder(await client.request('sessions', { dir }));
+    if (!folder || !(await client.request('context', { folder })).context) return true;
+    if (mode === 'ask') {
+      const pick = await vscode.window.showQuickPick([t.yes, t.no], { placeHolder: t.knowledgeAsk(folder) });
+      if (!pick) return false;
+      if (pick === t.no) return true;
+    }
+    const { path: file } = await client.request('inject', { dir, folder });
+    vscode.window.showInformationMessage(`Mycelium: ${t.knowledgeGiven(folder)}`, t.knowledgeOpen).then((pick) => {
+      if (pick) vscode.window.showTextDocument(vscode.Uri.file(file));
+    });
+    return true;
+  };
+
   run('mycelium.newAgent', async (el) => {
     const folder = el && el.type === 'folder' ? el.path : undefined;
     const agent = await pickAgent('Start which agent?');
     if (!agent) return;
     const dir = await pickDir(folder);
     if (!dir) return vscode.window.showWarningMessage('Mycelium: open a folder first, so there is somewhere to start the agent');
-    if (folder) {
-      const { context } = await client.request('context', { folder });
-      if (context) {
-        const yes = await vscode.window.showQuickPick(['Yes', 'No'], { placeHolder: `Inject “${folder}” knowledge into AGENTS.md first?` });
-        if (!yes) return;
-        if (yes === 'Yes') await client.request('inject', { dir, folder });
-      }
-    }
+    if (!(await giveKnowledge(dir, folder))) return;
     const panel = agent.key === 'claude' ? {} : undefined; // {} = a new conversation
     const cmd = await askCli('newCommand', { agentKey: agent.key, dir, allowMissingBin: !!panel });
     await startSession({ name: agent.label, cwd: cmd.cwd, bin: cmd.bin, args: cmd.args, key: agent.key, panel, binMissing: cmd.binMissing });
@@ -410,6 +424,7 @@ function register(ctx, { client, panel, calendar, search, refresh, foldersView, 
     if (pick) await vscode.commands.executeCommand(pick.cmd);
   });
 
+  registerHistory({ client, refresh, run, t, language });
   registerAi(ctx, { client, askCli, refresh, run, pickFolder, t });
   return { upkeep: registerUpkeep(ctx, { client, refresh, run, t, log }) };
 }

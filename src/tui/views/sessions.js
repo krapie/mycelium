@@ -737,12 +737,24 @@ export function sessionsView(opts = {}) {
 
       // Live search.
       screenKey(app, ['/'], () => {
-        prompt(app, t('common.searchPrompt'), state.query, (val) => {
-          state.query = (val || '').trim();
+        const before = state.query;
+        const apply = (query) => {
+          if (query === state.query) return;
+          state.query = query;
           reloadList();
+          listBox.select(0); // best match first, not wherever the cursor was in the previous list
+          if (rows[0]) showDetail(rows[0].id);
+          else clearDetail();
+        };
+        prompt(app, t('common.searchPrompt'), state.query, (val) => {
+          apply(val === null || val === undefined ? before : val.trim()); // Esc puts the earlier search back
           listBox.focus();
+          setLevel('sessions');
           app.render();
-        });
+        }, { top: 1, onInput: (val) => {
+          apply(val.trim());
+          app.render();
+        } });
       });
 
       // v: toggle to the Calendar tab (a second full-panel screen, not a
@@ -798,6 +810,7 @@ export function sessionsView(opts = {}) {
 
         const hint = (k) => `  {${C.text}-fg}(${k}){/}`;
         const items = [];
+        const advanced = []; // rarely used, so listed last
 
         // SESSION group — only shown when the sessions list is active AND has
         // a current row to act on. Merge additionally needs 2+ picked.
@@ -814,10 +827,10 @@ export function sessionsView(opts = {}) {
           } else if (r) {
             sessionItems.push({ label: `${t('actions.handoff')}${hint('h')}`, value: () => doHandoff() });
             sessionItems.push({ label: `${t('actions.lineage')}${hint('Enter')}`, value: drillIntoDetail });
-            sessionItems.push({ label: `${t('actions.split')}${hint('Shift+S')}`, value: doSplit });
-            sessionItems.push({ label: `${t('actions.clip')}${hint('p')}`, value: doClip });
+            advanced.push({ label: `${t('actions.split')}${hint('Shift+S')}`, value: doSplit });
+            advanced.push({ label: `${t('actions.clip')}${hint('p')}`, value: doClip });
           }
-          if (multi) sessionItems.push({ label: `${t('actions.merge')}${hint('Shift+M')}`, value: doMerge });
+          if (multi) advanced.push({ label: `${t('actions.merge')}${hint('Shift+M')}`, value: doMerge });
           if (sessionItems.length) {
             items.push({ header: true, label: t('actions.groupSession') });
             items.push(...sessionItems);
@@ -834,6 +847,7 @@ export function sessionsView(opts = {}) {
         items.push({ label: `${t('actions.knowledge')}${hint('w')}`, value: doKnowledge });
         items.push({ label: `${t('actions.newAgent')}${hint('n')}`, value: doNewAgent });
         items.push({ label: `${t('actions.newBacklog')}${hint('b')}`, value: doNewBacklog });
+        if (advanced.length) items.push({ header: true, label: '' }, { header: true, label: t('actions.groupAdvanced') }, ...advanced);
         menu(app, t('actions.title'), items, (fn) => {
           if (typeof fn === 'function') fn();
           // fn===undefined = palette dismissed without a choice (Esc, or a
@@ -1249,11 +1263,19 @@ export function sessionsView(opts = {}) {
       };
       if (opts.onReady) opts.onReady(this._api);
 
-      // k9s model: start on the folders pane. Enter drills into sessions.
+      // Finding a session is what the TUI is opened for most, so normally it
+      // starts on the list (Root: everything, latest first). The tour starts
+      // on the folders pane, which is where its first steps happen.
       previewFolder();
-      foldersBox.focus();
       foldersBox.select(0);
-      setLevel('folders');
+      if (opts.start === 'sessions') {
+        listBox.focus();
+        listBox.select(0);
+        setLevel('sessions');
+      } else {
+        foldersBox.focus();
+        setLevel('folders');
+      }
     },
     unmount() {},
   };
@@ -1262,10 +1284,11 @@ export function sessionsView(opts = {}) {
 // Attach a screen-level key without leaking across view swaps.
 // Simple modal text prompt. The question is shown inside via .input(); no
 // border label (setting both duplicates the title).
-export function prompt(app, label, initial, cb) {
+// `onInput`, if given, gets the text as it is being typed.
+export function prompt(app, label, initial, cb, { top = 'center', onInput } = {}) {
   const p = blessed.prompt({
     parent: app.screen,
-    top: 'center',
+    top,
     left: 'center',
     width: '60%',
     height: 'shrink',
@@ -1273,7 +1296,18 @@ export function prompt(app, label, initial, cb) {
     tags: true,
     style: { border: { fg: C.fox }, fg: C.text },
   });
+  let timer;
+  let open = true;
+  if (onInput) {
+    p._.input.on('keypress', () => {
+      clearTimeout(timer);
+      // Late enough for the box to hold the key, and one call for a fast burst.
+      timer = setTimeout(() => open && onInput(p._.input.value), 60);
+    });
+  }
   p.input(label, initial || '', (err, val) => {
+    open = false;
+    clearTimeout(timer);
     p.destroy();
     app.render();
     if (!err) cb(val);

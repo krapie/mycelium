@@ -202,7 +202,9 @@ function registerUpkeep(ctx, { client, refresh, run, t, log }) {
     }
     await refresh();
     for (const e of r.errors) log.appendLine(`upkeep: ${e}`);
-    vscode.window.showInformationMessage(on ? t.autoApproveTurnedOn(r.filed, r.knowledge) : t.autoApproveTurnedOff);
+    if (!on) return vscode.window.showInformationMessage(t.autoApproveTurnedOff);
+    const pick = await vscode.window.showInformationMessage(t.autoApproveTurnedOn(r.filed, r.knowledge), ...(r.filed || r.knowledge ? [t.historySee] : []));
+    if (pick) await vscode.commands.executeCommand('mycelium.autoHistory');
   });
 
   run('mycelium.upkeepMenu', async () => {
@@ -217,6 +219,7 @@ function registerUpkeep(ctx, { client, refresh, run, t, log }) {
       status && status.autoApprove
         ? { label: `$(eye) ${t.autoApproveStop}`, cmd: 'mycelium.autoApprove' }
         : { label: `$(check-all) ${t.autoApproveStart}`, detail: t.autoApproveDetail, cmd: 'mycelium.autoApprove' },
+      { label: `$(history) ${t.historySee}`, cmd: 'mycelium.autoHistory' },
       { label: `$(output) ${t.upkeepShowLog}`, cmd: 'mycelium.daemonLog' },
     ];
     const pick = await vscode.window.showQuickPick(items, { placeHolder: `${t.actions.upkeep.label}: ${running ? t.upkeepOn : t.upkeepOff}` });
