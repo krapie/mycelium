@@ -209,7 +209,6 @@ export async function smartOrganizeCycle(log) {
   try {
     if (!(await llmReady(log, 'organize'))) return;
     await summarizeCandidates({ concurrency: SUMMARIZE_CONCURRENCY });
-    const started = Date.now();
     const res = await suggestPlacements({
       batchSize: 25,
       limit: SMART_ORGANIZE_BATCH_LIMIT,
@@ -221,7 +220,7 @@ export async function smartOrganizeCycle(log) {
     }
     const auto = loadConfig().autoApproveSmartOrganize;
     let queued = queueSuggestions(auto ? withoutLoneNewFolders(res.placements) : res.placements);
-    const topics = await suggestNewFolders({ since: started });
+    const topics = await suggestNewFolders({ examined: res.examined });
     if (!topics.ok) log.error(`[organize] new folders: ${topics.error}`);
     queued += queueSuggestions(topics.placements);
     if (!queued) return;

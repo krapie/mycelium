@@ -324,6 +324,7 @@ export async function suggestPlacements({
   const known = new Set(profiles.keys());
   const existingDirs = new Set(listTreeDirs());
   const placements = [];
+  const examined = [];
   const chunks = [];
   for (let i = 0; i < candidates.length; i += batchSize) chunks.push(candidates.slice(i, i + batchSize));
 
@@ -370,6 +371,7 @@ export async function suggestPlacements({
         if (!cur) continue;
         cur.lastClassifiedAt = now;
         saveRaw(cur);
+        examined.push(n.id);
       }
       completedChunks++;
       if (onProgress) onProgress(completedChunks, chunks.length);
@@ -383,7 +385,7 @@ export async function suggestPlacements({
   // with it. Whatever did come back stays usable; only report ok:false
   // when literally nothing useful resulted from this call.
   if (firstError && !placements.length) return { ok: false, error: firstError, stoppedEarly };
-  return { ok: true, placements, error: firstError || undefined, stoppedEarly };
+  return { ok: true, placements, examined, error: firstError || undefined, stoppedEarly };
 }
 
 // How many leftover sessions one grouping prompt covers, newest first.
@@ -432,16 +434,17 @@ Output format (JSON only, no other explanation):
  * stayed unfiled for good; this looks at what it left over, together. Same
  * placement shape, for queueSuggestions().
  *
- * `since` (ms): only ask when some leftover was classified after it, i.e.
- * when this run added one. The rest have been through this prompt already.
+ * `examined`: the ids suggestPlacements() just looked at. Only asks when one
+ * of them is left over; the rest have been through this prompt already.
  */
-export async function suggestNewFolders({ since = 0 } = {}) {
+export async function suggestNewFolders({ examined = [] } = {}) {
+  const fresh = new Set(examined);
   const all = allRaw();
   const left = classificationCandidates({ folder: null, sessions: all })
     .filter((n) => n.lastClassifiedAt && n.extracted.summary && !n.suggestedFolder && n.kind !== 'backlog' && !isSuperseded(n))
     .sort((a, b) => (b.startedAt || '').localeCompare(a.startedAt || ''))
     .slice(0, NEW_TOPIC_SESSIONS);
-  if (left.length < 2 || !left.some((n) => Date.parse(n.lastClassifiedAt) >= since)) return { ok: true, placements: [] };
+  if (left.length < 2 || !left.some((n) => fresh.has(n.id))) return { ok: true, placements: [] };
 
   const folders = [...new Set([...listTreeDirs(), ...all.map((n) => n.folder).filter(Boolean)])].filter((f) => !isArchive(f)).sort();
   let reply;
