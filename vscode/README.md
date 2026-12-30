@@ -25,7 +25,7 @@ It is also on [Open VSX](https://open-vsx.org/extension/krapie/mycelium-vscode) 
 
 ## Getting started
 
-The **Get Started** walkthrough opens the first time (reopen it with *Mycelium: Open the Guide*). In short, open the Mycelium icon in the activity bar and use **Actions**: scan for sessions, summarize them, smart-organize them into folders, extract a folder's knowledge, search, and start or resume sessions. Full guide: [docs/vscode.md](https://github.com/krapie/mycelium/blob/main/docs/vscode.md).
+The **Get Started** walkthrough opens the first time (reopen it with *Mycelium: Open the Guide*). In short, open the Mycelium icon in the activity bar: your sessions are listed there, and typing in the box above them searches everything. The `…` menu scans, summarizes, smart-organizes into folders and extracts a folder's knowledge; **+** starts a new agent. Full guide: [docs/vscode.md](https://github.com/krapie/mycelium/blob/main/docs/vscode.md).
 
 With the Claude Code extension installed, Claude sessions open in its panel instead of a terminal (`mycelium.claudeCode.openIn`; *Resume in terminal* keeps the terminal). Resume, Hand off and Start New Agent open in a window on the session's own project directory (this needs the extension installed in that window too; set `mycelium.openSessionIn` to `thisWindow` to always use the current one).
 
@@ -36,6 +36,7 @@ With the Claude Code extension installed, Claude sessions open in its panel inst
 | `mycelium.path` | The `mycelium` executable (default: from `PATH`). |
 | `mycelium.home` | Data directory (`MYCELIUM_HOME`); empty uses `~/.mycelium`. |
 | `mycelium.openSessionIn` | `projectWindow` (default) or `thisWindow`. |
+| `mycelium.knowledgeOnStart` | Put earlier sessions' knowledge into `AGENTS.md` when starting an agent: `auto` (default), `ask` or `off`. |
 
 ## Troubleshooting
 

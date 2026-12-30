@@ -1,5 +1,19 @@
 # Changelog
 
+## 0.4.0
+
+Automatic approval, undo, new folders and merging folders need `mycelium` CLI 0.7.0. The rest works with older versions.
+
+- **One session list**: the sidebar opens on your sessions, with this project's first and the rest by day. Type in the box above to search them. Titles, tags, folders and summaries match as you type; matches inside conversations are added below. It replaces the search popup and the *This Workspace* and *Recent* views. *Mycelium: Search Sessions* puts the cursor in the box.
+- **Search filters**: `agent:codex`, `folder:api`, `#tag`, `when:today`, `when:7d`, `last week`. Sessions with every word rank first, and one-question sessions last.
+- **Calendar in the sidebar**: a month below the session list, in the place Folders had. Click a day to see only its sessions, click it again to go back. `when:2026-12-24` in the search box does the same.
+- **Status bar instead of Actions**: the window's status bar says whether upkeep is on, what it did today and what needs you. Everything else moved to the `…` menu of the session list. Folders is hidden by default (an existing install keeps showing it until you hide it).
+- **Automatic approval**: *Upkeep → Approve everything automatically* files sessions into the suggested folders and updates `KNOWLEDGE.md` without asking. Off by default.
+- **See and undo automatic changes**: every change made that way is listed, can be compared with the version before, and can be undone one by one or all at once.
+- **Folders for new topics**: when two or more unfiled sessions share a topic no folder covers, upkeep opens a folder for them.
+- **Merge One-Session Folders**: folds folders that hold a single session into the folder above. With automatic approval on, upkeep does this for folders it created itself, after a week.
+- **Knowledge at the start**: *Start New Agent Session* puts the matching folder's knowledge into the project's `AGENTS.md` without asking, and tells you. Set `mycelium.knowledgeOnStart` to `ask` or `off` to change that.
+
 ## 0.3.3
 
 - **Recent by last activity**: a session you resume moves back to the top, and the Recent view and the "n days ago" labels follow its last activity instead of when it started. Needs `mycelium` CLI 0.6.3.

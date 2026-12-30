@@ -29,7 +29,7 @@ function relativeTime(iso, now = Date.now(), language = 'en') {
 }
 
 /**
- * Calendar-day buckets for the Recent view: today, yesterday, the rest of the
+ * Calendar-day buckets for the session list: today, yesterday, the rest of the
  * last week, then up to `maxDays` back. Counted in local calendar days (not
  * 24h windows), so something from 23:50 last night is "yesterday" at 00:10.
  * Rows older than `maxDays` are dropped; empty buckets are omitted.
@@ -58,7 +58,14 @@ function agentKey(row) {
   return ['codex', 'kiro', 'opencode'].includes(s) ? s : 'claude';
 }
 
+/** The folder most of these sessions are filed in; null when none is filed. */
+function mainFolder(rows) {
+  const counts = new Map();
+  for (const { folder } of rows) if (folder && !folder.startsWith('_archive')) counts.set(folder, (counts.get(folder) || 0) + 1);
+  return [...counts].sort((a, b) => b[1] - a[1])[0]?.[0] ?? null;
+}
+
 const LABELS = { claude: 'Claude', codex: 'Codex', kiro: 'Kiro', opencode: 'OpenCode', merged: 'merged', backlog: 'backlog' };
 const agentLabel = (row) => LABELS[agentKey(row)];
 
-module.exports = { relativeTime, groupByRecency, agentKey, agentLabel };
+module.exports = { mainFolder, relativeTime, groupByRecency, agentKey, agentLabel };

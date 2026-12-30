@@ -15,6 +15,7 @@ Everything is stored locally under `~/.mycelium/` by default; set `MYCELIUM_HOME
   clips/<id>.json        human-pinned excerpts, copied out of a session (see Clip in features.md)
   db/index.db            sqlite FTS5 search index (rebuildable)
   config.json            display language (locale), machine name, sync settings, etc. (never synced)
+  local/                 this machine only: what upkeep applied automatically, with the replaced text for undo (never synced)
   excluded.txt           ids of deleted sessions, so a rescan doesn't bring them back
 ```
 
@@ -26,7 +27,8 @@ To move sessions between machines, copy `raw/`, `tree/` and `clips/`, then run `
 - **Model-agnostic**: the storage format is a neutral schema, not any one
   vendor's session format. Adding a new agent means one adapter file (see
   [`CONTRIBUTING.md`](../CONTRIBUTING.md)).
-- **Human-first**: automatic filing and tagging are only suggestions.
+- **Human-first**: automatic filing is only a suggestion unless you turn on
+  automatic approval, and what that applies can be undone.
   Automation never overwrites a session a human has already organized
   (`organizedBy: human`).
 - **Minimal dependencies**: the core uses only Node's built in modules

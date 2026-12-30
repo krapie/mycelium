@@ -93,6 +93,7 @@ function mapRow(r) {
     host: r.host || null,
     workDir: r.work_dir || null,
     snippet: r.snippet || null,
+    turns: r.turns ?? null,
   };
 }
 

@@ -44,6 +44,7 @@ mycelium inject --dir <project> --folder <folder> # inject knowledge into AGENTS
 mycelium handoff <session>                     # print a handoff prompt
 mycelium resume <session|prefix> [--copy|--exec] [--force] # print/copy/immediately run the resume command (points to handoff if the agent no longer has the session; --force skips that check)
 mycelium search "query" --tag infra --folder company
+mycelium search "deploy agent:codex when:7d"   # filters inside the query, see "Search filters" below
 mycelium list [--host <machine>] / tags / reindex   # --host: one machine's sessions, on a store synced across machines
 
 # (optional) keep background upkeep running without the TUI
@@ -161,3 +162,17 @@ Background upkeep's intervals and limits are all environment variable tunable. T
 | `MYCELIUM_SUMMARIZE_BATCH_LIMIT` | 30 | Sessions one organize run (`o`, `mycelium organize`) may process, until `mycelium organize --set-limit N` saves a value of its own |
 | `MYCELIUM_SUMMARIZE_CONCURRENCY` | 3 | Concurrent `claude`/`codex` processes the auto smart-organize cycle spawns |
 | `MYCELIUM_DIGEST_KNOWLEDGE_LIMIT` | 10 | Max folders proposed for a knowledge refresh per call, whether triggered by the daemon's independent overnight cycle or the TUI's `k` command computing fresh. Unrelated to Digest (`d`) despite the env var's name |
+
+## Search filters
+
+The same filters work in `mycelium search`, the TUI's `/` and the VS Code search box, alone or together with words:
+
+| Filter | Finds |
+|---|---|
+| `agent:codex` | sessions of that agent |
+| `folder:api` | sessions whose folder path contains the text |
+| `#tag` | sessions with a tag that starts with the text |
+| `when:today`, `yesterday`, `week`, `lastweek`, `month`, days like `when:7d`, or one day like `when:2026-12-24` | sessions last active in that period |
+| `last week`, `this week`, `지난주`, `이번주` | the same, as plain words |
+
+Sessions that contain every word rank before those that contain only some.

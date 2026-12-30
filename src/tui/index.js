@@ -242,7 +242,7 @@ export async function runTui({ forceTutorial = false } = {}) {
   // Mount + render BEFORE starting upkeep — scan() is fully synchronous, so
   // scanCycle() blocks the event loop for the duration of a real scan;
   // starting upkeep first left the screen frozen through that block.
-  await app.show(sessionsView({ onReady: (a) => (api = a) }));
+  await app.show(sessionsView({ start: 'sessions', onReady: (a) => (api = a) }));
   app.render();
   startUpkeepAndRecheck(() => api);
   // Belt-and-suspenders: scanCycle()'s onScanned hook usually fires

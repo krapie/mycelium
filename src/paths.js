@@ -31,9 +31,14 @@ export const DAEMON_LOG_PATH = join(HOME, 'daemon.log');
 // sync (sync/) — config.json stays machine-local.
 export const EXCLUDED_PATH = join(HOME, 'excluded.txt');
 export const SYNC_LOCK_PATH = join(HOME, 'sync.lock');
+// State that describes this machine's own upkeep: never synced (sync/git.js
+// ignores it) and, unlike db/, not rebuildable from raw/.
+export const LOCAL_DIR = join(HOME, 'local');
+export const HISTORY_PATH = join(LOCAL_DIR, 'history.jsonl'); // what upkeep applied on its own (history.js)
+export const UPKEEP_STATE_PATH = join(LOCAL_DIR, 'upkeep.json');
 
 export function ensureDirs() {
-  for (const d of [HOME, RAW_DIR, TREE_DIR, DIGEST_DIR, CLIPS_DIR, DB_DIR, INBOX]) {
+  for (const d of [HOME, RAW_DIR, TREE_DIR, DIGEST_DIR, CLIPS_DIR, DB_DIR, LOCAL_DIR, INBOX]) {
     if (!existsSync(d)) mkdirSync(d, { recursive: true });
   }
 }

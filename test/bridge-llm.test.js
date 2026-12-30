@@ -183,3 +183,30 @@ test('an LLM step fails fast with "<bin> not installed" when the agent is not on
   assert.deepEqual(found.result, { tagged: 1, failed: 0 });
   assert.equal(loadRaw('np-1').extracted.summary, 'from stub');
 });
+
+test('upkeepAutoApprove applies what is queued, then leaves human-placed sessions alone', async () => {
+  const { writePendingKnowledgeText } = await import('../src/insight.js');
+  const { queueSuggestions, move } = await import('../src/organize.js');
+  const { loadConfig } = await import('../src/config.js');
+  seed('aa-1');
+  seed('aa-2');
+  queueSuggestions([{ id: 'aa-1', folder: 'AA/area', reason: 'r' }, { id: 'aa-2', folder: 'AA/area', reason: 'r' }]);
+  move('aa-2', 'AA/mine');
+  writePendingKnowledgeText('AA/area', 'proposed');
+  assert.equal((await call('upkeepStatus')).result.autoApprove, false);
+
+  const r = (await call('upkeepAutoApprove', { on: true })).result;
+  assert.deepEqual({ autoApprove: r.autoApprove, filed: r.filed, errors: r.errors }, { autoApprove: true, filed: 1, errors: [] });
+  assert.ok(r.knowledge >= 1);
+  assert.equal(loadRaw('aa-1').folder, 'AA/area');
+  assert.equal(loadRaw('aa-2').folder, 'AA/mine');
+  const s = (await call('upkeepStatus')).result;
+  assert.deepEqual([s.autoApprove, s.suggestions, s.knowledge], [true, 0, 0]);
+
+  // Off again: nothing is applied, and both settings the daemon reads are cleared.
+  queueSuggestions([{ id: 'aa-1', folder: 'AA/other', reason: 'r' }]);
+  assert.equal((await call('upkeepAutoApprove', { on: false })).result.filed, 0);
+  assert.equal(loadRaw('aa-1').folder, 'AA/area');
+  assert.deepEqual([loadConfig().autoApproveSmartOrganize, loadConfig().autoApproveKnowledge], [false, false]);
+  assert.equal((await call('upkeepAutoApprove', {})).error.code, -32000);
+});

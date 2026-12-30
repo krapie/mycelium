@@ -14,15 +14,15 @@ const { strings } = require('./i18n.js');
 
 const ICON = { merged: 'git-merge', backlog: 'checklist' };
 
-/** One session row as a TreeItem — the same look in all three views. */
-function sessionItem(row, { language, showFolder = false } = {}) {
+/** One session row as a TreeItem, for the folder tree. */
+function sessionItem(row, { language } = {}) {
   const t = strings(language);
   const key = agentKey(row);
   const label = row.title || (row.preview || '').slice(0, 70) || row.id.slice(0, 8);
   const item = new vscode.TreeItem(label, vscode.TreeItemCollapsibleState.None);
   item.id = `s:${row.id}`;
   const tags = (row.tags || []).slice(0, 2).map((g) => `#${g}`).join(' ');
-  item.description = [relativeTime(row.endedAt || row.startedAt, Date.now(), language), showFolder && (row.folder || t.unfiled), tags].filter(Boolean).join(' · ');
+  item.description = [relativeTime(row.endedAt || row.startedAt, Date.now(), language), tags].filter(Boolean).join(' · ');
   item.iconPath = new vscode.ThemeIcon(ICON[key] || 'circle-filled', new vscode.ThemeColor(`mycelium.agent.${key}`));
   item.contextValue = key === 'backlog' ? 'backlog' : key === 'merged' ? 'product' : 'session';
   const tip = new vscode.MarkdownString();
@@ -57,16 +57,8 @@ function inboxItem(count, language) {
   return item;
 }
 
-function groupItem(group) {
-  const item = new vscode.TreeItem(group.label, vscode.TreeItemCollapsibleState.Expanded);
-  item.id = `g:${group.key}`;
-  item.description = String(group.rows.length);
-  item.contextValue = 'group';
-  return item;
-}
-
 /** ANSI colors only: a terminal tab's color is picked from the terminal palette. */
 const TERMINAL_COLOR = { claude: 'terminal.ansiBlue', codex: 'terminal.ansiYellow', kiro: 'terminal.ansiMagenta', opencode: 'terminal.ansiGreen', merged: 'terminal.ansiCyan', backlog: 'terminal.ansiCyan' };
 const terminalColor = (key) => new vscode.ThemeColor(TERMINAL_COLOR[key] || 'terminal.ansiCyan');
 
-module.exports = { sessionItem, folderItem, inboxItem, groupItem, terminalColor };
+module.exports = { sessionItem, folderItem, inboxItem, terminalColor };

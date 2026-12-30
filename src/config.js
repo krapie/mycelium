@@ -18,7 +18,10 @@ import { ensureDirs, CONFIG_PATH, EXCLUDED_PATH } from './paths.js';
 const DEFAULTS = {
   excludedSessionIds: [],
   locale: 'en',
+  // What background upkeep may apply without a human's OK (see
+  // daemon/cycles.js's approveQueued()). Off: it only queues for review.
   autoApproveSmartOrganize: false,
+  autoApproveKnowledge: false,
   onboarded: false,
   // First-time capture of a session older than this (days) files it
   // straight into _archive instead of New — capture stays lossless, this

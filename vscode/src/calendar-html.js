@@ -71,6 +71,25 @@ function sessionRow(r, t, language, now) {
     + (backlog ? '' : `${act('resume', t.resume, product)}${act('handoff', t.handoff)}`) + '</li>';
 }
 
+/** Weekday names and one button per day, for the tab and the sidebar alike. */
+function monthGrid({ year, month, counts = {}, selected = null, today = null, language = 'en' }) {
+  const c = strings(language).cal;
+  const firstDow = new Date(year, month - 1, 1).getDay();
+  const dim = new Date(year, month, 0).getDate();
+  const cells = [];
+  for (let i = 0; i < firstDow; i++) cells.push('<span class="day-pad"></span>');
+  // Roving tabindex: one stop in the grid, arrows move inside it.
+  const inMonth = (date) => !!date && date.startsWith(ymd(year, month, 1).slice(0, 8));
+  const stop = inMonth(selected) ? selected : inMonth(today) ? today : ymd(year, month, 1);
+  for (let d = 1; d <= dim; d++) {
+    const date = ymd(year, month, d);
+    const n = Number(counts[d]) || 0;
+    const cls = ['day', `lv${level(n)}`, date === today ? 'today' : '', date === selected ? 'selected' : ''].filter(Boolean).join(' ');
+    cells.push(`<button class="${cls}" data-action="day" data-date="${date}" tabindex="${date === stop ? 0 : -1}" aria-label="${esc(`${c.day(c.months[month - 1], d)}, ${c.sessionsN(n)}`)}" aria-pressed="${date === selected}"><span class="d">${d}</span>${n ? `<span class="n">${n}</span>` : ''}</button>`);
+  }
+  return `${c.weekdays.map((w) => `<span class="wd">${esc(w)}</span>`).join('')}\n${cells.join('\n')}`;
+}
+
 /**
  * The calendar page: a month grid (a day's shade is how many sessions it
  * holds) and the selected day's sessions under it. `counts` is the bridge's
@@ -80,19 +99,6 @@ function sessionRow(r, t, language, now) {
 function renderCalendar({ year, month, counts = {}, selected = null, rows = [], today = null, nonce, language = 'en', now = Date.now(), kbd = false }) {
   const t = strings(language);
   const c = t.cal;
-  const firstDow = new Date(year, month - 1, 1).getDay();
-  const dim = new Date(year, month, 0).getDate();
-
-  const cells = [];
-  for (let i = 0; i < firstDow; i++) cells.push('<span class="day-pad"></span>');
-  for (let d = 1; d <= dim; d++) {
-    const date = ymd(year, month, d);
-    const n = Number(counts[d]) || 0;
-    const cls = ['day', `lv${level(n)}`, date === today ? 'today' : '', date === selected ? 'selected' : ''].filter(Boolean).join(' ');
-    // Roving tabindex: one stop in the grid, arrows move inside it.
-    const stop = selected ? date === selected : d === 1;
-    cells.push(`<button class="${cls}" data-action="day" data-date="${date}" tabindex="${stop ? 0 : -1}" aria-label="${esc(`${c.day(c.months[month - 1], d)}, ${c.sessionsN(n)}`)}" aria-pressed="${date === selected}"><span class="d">${d}</span>${n ? `<span class="n">${n}</span>` : ''}</button>`);
-  }
 
   let list = `<p class="empty">${esc(c.pick)}</p>`;
   if (selected) {
@@ -109,14 +115,13 @@ function renderCalendar({ year, month, counts = {}, selected = null, rows = [], 
 <style nonce="${nonce}">${css}${CAL_CSS}</style></head>
 <body${kbd ? ' data-kbd="1"' : ''}><main class="cal">
 <div class="cal-head">
-<h1>${esc(`${c.months[month - 1]} ${year}`)}</h1>
+<h1>${esc(c.title(year, c.months[month - 1]))}</h1>
 <button class="btn" data-action="month" data-delta="-1" aria-label="${esc(c.prev)}">‹</button>
 <button class="btn" data-action="today">${esc(c.today)}</button>
 <button class="btn" data-action="month" data-delta="1" aria-label="${esc(c.next)}">›</button>
 </div>
-<div class="grid" role="group" aria-label="${esc(`${c.months[month - 1]} ${year}`)}">
-${c.weekdays.map((w) => `<span class="wd">${esc(w)}</span>`).join('')}
-${cells.join('\n')}
+<div class="grid" role="group" aria-label="${esc(c.title(year, c.months[month - 1]))}">
+${monthGrid({ year, month, counts, selected, today, language })}
 </div>
 <section>${list}</section>
 </main>
@@ -124,4 +129,4 @@ ${cells.join('\n')}
 </body></html>`;
 }
 
-module.exports = { renderCalendar, level };
+module.exports = { renderCalendar, monthGrid, level };

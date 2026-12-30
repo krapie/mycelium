@@ -2,7 +2,7 @@
 
 # TUI (the cockpit)
 
-Running `mycelium` with no arguments opens the terminal UI: **Folders | Sessions | Detail**, three columns, drilled into k9s style. Start at folders, `Enter` into sessions, `Enter` into detail, `Esc` to go back. The focused column widens.
+Running `mycelium` with no arguments opens the terminal UI: **Folders | Sessions | Detail**, three columns, drilled into k9s style. It starts on the session list, most recent first: `/` searches as you type, `Enter` opens the detail, `Esc` goes back and once more reaches the folders. The focused column widens.
 
 The status bar always shows the short **Context Flywheel** loop, `Capture·s → Organize·o → Learn·w → Reuse·n`, the same four canonical stages as the rest of this doc, each paired with its one flywheel key. It is not the full stage by stage breakdown; there is no room for that on a one line status bar seen on every screen. Press **`?`** anywhere for the full shortcut reference, which leads with the same loop before the complete key by key breakdown of every stage.
 
@@ -47,7 +47,8 @@ Once a session is moved to `_archive`, re-scanning will not bring it back out. `
 | `Shift+H` | **Show one machine's sessions only**, a menu of the machines in a store [synced across machines](./sync.md) (experimental) (this one is marked). Only available once sessions from more than one machine are in the store; rows then also carry an `@machine` badge, dim for this machine and highlighted for the others, and the detail panel names the machine. Filtering is client-side like sorting, so the Folders panel's counts still cover every machine |
 | `Shift+T` | **Pick a sort order directly**, a menu with all 4 orderable options (newest first, oldest first, title A→Z, title Z→A), instead of cycling blind through `Shift+O`. Both write the same underlying sort state, so they never disagree; `Shift+O` still works exactly as before and remains the only way to sort by agent |
 | `Space` | Multi-select |
-| `/` | Full text search |
+| `/` | **Search as you type**, full text. `Enter` keeps the results, `Esc` restores the list as it was. Sessions with every word come first, sessions of one question and one answer last. Filters work alone or with words: `agent:codex`, `folder:api`, `#tag`, `when:today`, `when:7d`, `last week` ([all of them](./cli.md#search-filters)) |
+| `.` | **Action menu** for the session or selection. The rarely used ones (merge, split, clip) are under *Advanced* at the end; their keys work everywhere as before |
 | `v` | Switch to the **Calendar tab**: the Sessions screen becomes a monthly grid, that day's session list, and detail, three panels with the same k9s style drill down (`←`/`→` move the day cursor by 1 day, `↑`/`↓` by 1 week, both rolling into the adjacent month at the edges and refreshing the list and detail live; `Enter`/`→` into the right panel, `Esc`/`←` back). `PgUp`/`PgDn` jumps a whole month. Press `v` again, or `Esc` from the grid, to return to Sessions; folder selection and search terms are preserved |
 | `s` | **Scan** right from the TUI, same as `mycelium scan`. Pulls in sessions left open in other tabs or terminals without leaving the TUI. Does not assign folders; new sessions land unfiled (`New`, `[New]`), sort with `o` above |
 | `w` / `c` / `i` / `d` | Extract folder knowledge (preview then confirm) / view context / inject AGENTS.md, also drops a one line CLAUDE.md bridge so Claude Code actually reads it (preview then confirm) / read digests (`n`/`w` inside to generate today's or this week's narrative summary) |

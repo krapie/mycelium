@@ -7,14 +7,17 @@
  * SPDX-License-Identifier: MIT
  */
 
-import { scan } from '../scanner.js';
+import { writeFileSync } from 'node:fs';
+import { scan, loadRaw } from '../scanner.js';
 import { reindex } from '../index-db.js';
-import { summarizeCandidates, suggestPlacements, applyPlacements, queueSuggestions, pendingSuggestions } from '../organize.js';
+import { summarizeCandidates, suggestPlacements, suggestNewFolders, withoutLoneNewFolders, listTreeDirs, applyPlacements, clearSuggestions, queueSuggestions, pendingSuggestions, smallFolders, foldFolder } from '../organize.js';
 import { tagAll } from '../learn.js';
-import { generateDigest, proposeKnowledgeRefreshes } from '../insight.js';
+import { generateDigest, proposeKnowledgeRefreshes, pendingKnowledgeReviews, promoteKnowledge, currentKnowledge } from '../insight.js';
 import { loadConfig } from '../config.js';
 import { syncOnce, syncSettings, syncMode, isLlmWorker } from '../sync.js';
 import { llmPreflight } from '../llm.js';
+import { isSafeFolderPath, ensureDirs, UPKEEP_STATE_PATH } from '../paths.js';
+import { recordMove, recordKnowledge, latestEntry, trimHistory } from '../history.js';
 import { VERSION, installedVersion } from '../version.js';
 
 // The cadence/policy layer: what runs, how often, and in what order — kept
@@ -91,6 +94,8 @@ export async function scanCycle(log, { onScanned } = {}) {
     } else if (res.removed.length) {
       reindex();
     }
+    ensureDirs();
+    writeFileSync(UPKEEP_STATE_PATH, JSON.stringify({ lastScanAt: new Date().toISOString() }));
     if (onScanned) onScanned();
     // Tagging is LLM work, so only the machine that runs LLM upkeep does it
     // (sync/git.js's isLlmWorker()); the others get summaries through sync.
@@ -114,6 +119,93 @@ export async function scanCycle(log, { onScanned } = {}) {
   }
 }
 
+// The cycles run from timers, where a throw would end the daemon.
+function attempt(log, tag, fn) {
+  try {
+    fn();
+  } catch (err) {
+    log.error(`[${tag}] ${err.message}`);
+  }
+}
+
+/**
+ * Apply whatever is queued for review and set to be approved automatically:
+ * folder suggestions (`autoApproveSmartOrganize`), knowledge updates
+ * (`autoApproveKnowledge`). Also covers what was queued before the setting
+ * was turned on, which would otherwise wait forever and, for suggestions,
+ * keep smartOrganizeCycle() from ever running again.
+ *
+ * Everything applied goes into history.js, so it can be looked at and undone.
+ */
+export function approveQueued(log) {
+  const cfg = loadConfig();
+  let filed = 0;
+  let knowledge = 0;
+  if (cfg.autoApproveSmartOrganize) {
+    const queued = pendingSuggestions();
+    if (queued.length) {
+      const existing = new Set(listTreeDirs());
+      // Nobody looks at these paths first, and a synced record skipped suggestPlacements()'s own check.
+      for (const p of queued) {
+        if (!isSafeFolderPath(p.folder)) continue;
+        try {
+          const from = loadRaw(p.id)?.folder;
+          if (!applyPlacements([p])) continue;
+          recordMove({ session: p.id, from, to: p.folder, reason: existing.has(p.folder) ? 'suggested' : 'created' });
+          filed++;
+        } catch (err) {
+          log.error(`[organize] could not file ${p.id} into ${p.folder}: ${err.message}`);
+        }
+      }
+      clearSuggestions(queued.map((p) => p.id)); // one that couldn't be applied must not block the queue
+      reindex();
+      log.log(`[organize] auto-applied ${filed} smart placements`);
+    }
+  }
+  if (cfg.autoApproveKnowledge) {
+    for (const { folder, text, stagedAt } of pendingKnowledgeReviews()) {
+      // An update that was undone is proposed again from the same sessions if
+      // the daemon restarts that day. This time it waits for a person.
+      const last = latestEntry((e) => e.kind === 'knowledge' && e.folder === folder);
+      if (last?.undoneAt && last.undoneAt.slice(0, 10) === stagedAt.slice(0, 10)) continue;
+      try {
+        recordKnowledge({ folder, before: currentKnowledge(folder), after: text });
+        const res = promoteKnowledge(folder);
+        if (!res.ok) throw new Error(res.error);
+        knowledge++;
+        log.log(`[knowledge] auto-approved the update for ${folder}`);
+      } catch (err) {
+        log.error(`[knowledge] auto-approve failed for ${folder}: ${err.message}`);
+      }
+    }
+  }
+  return { filed, knowledge };
+}
+
+// How long a folder upkeep created may stay at one session before it is
+// merged into its parent: a new topic needs time to get a second one.
+const FOLD_AFTER_MS = Number(process.env.MYCELIUM_FOLD_AFTER_MS || 7 * 24 * 60 * 60 * 1000);
+
+/**
+ * Merge folders that never got past one session into their parent. Only ones
+ * upkeep filed itself, by the same setting: a folder a person chose stays, and
+ * so does one whose merge was undone (its latest entry is then an undone one).
+ */
+export function tidyFolders(log) {
+  if (!loadConfig().autoApproveSmartOrganize) return 0;
+  let folded = 0;
+  for (const f of smallFolders()) {
+    const last = latestEntry((e) => e.kind === 'move' && e.session === f.id);
+    if (!last || last.undoneAt || last.to !== f.folder || Date.now() - Date.parse(last.at) < FOLD_AFTER_MS) continue;
+    if (!foldFolder(f)) continue;
+    recordMove({ session: f.id, from: f.folder, to: f.parent, reason: 'folded' });
+    log.log(`[organize] merged ${f.folder} (1 session) into ${f.parent}`);
+    folded++;
+  }
+  if (folded) reindex();
+  return folded;
+}
+
 /**
  * Content-based folder suggestions for whatever still needs one. Never runs
  * while there's already a queued-but-unreviewed batch — piling up a second
@@ -124,6 +216,9 @@ export async function scanCycle(log, { onScanned } = {}) {
  */
 export async function smartOrganizeCycle(log) {
   if (!isLlmWorker()) return;
+  attempt(log, 'organize', () => approveQueued(log));
+  attempt(log, 'organize', () => tidyFolders(log));
+  attempt(log, 'organize', trimHistory);
   if (pendingSuggestions().length) return;
   if (organizeRunning) return log.log('[organize] skip — previous cycle still running');
   organizeRunning = true;
@@ -139,16 +234,14 @@ export async function smartOrganizeCycle(log) {
       log.error(`[organize] ${res.error}`);
       return;
     }
-    const matched = res.placements.filter((p) => p.folder);
-    if (!matched.length) return;
-    if (loadConfig().autoApproveSmartOrganize) {
-      const applied = applyPlacements(res.placements);
-      reindex();
-      log.log(`[organize] auto-applied ${applied} smart placements`);
-    } else {
-      const queued = queueSuggestions(res.placements);
-      log.log(`[organize] queued ${queued} smart placement suggestions`);
-    }
+    const auto = loadConfig().autoApproveSmartOrganize;
+    let queued = queueSuggestions(auto ? withoutLoneNewFolders(res.placements) : res.placements);
+    const topics = await suggestNewFolders({ examined: res.examined });
+    if (!topics.ok) log.error(`[organize] new folders: ${topics.error}`);
+    queued += queueSuggestions(topics.placements);
+    if (!queued) return;
+    if (auto) approveQueued(log);
+    else log.log(`[organize] queued ${queued} smart placement suggestions`);
   } catch (err) {
     log.error(`[organize] ${err.message}`);
   } finally {
@@ -189,6 +282,7 @@ export async function digestCycle(log) {
 let lastKnowledgeReviewDay = null;
 export async function knowledgeReviewCycle(log) {
   if (!isLlmWorker()) return;
+  attempt(log, 'knowledge', () => approveQueued(log)); // before the once-a-day gate: the TUI's `k` can stage updates at any time
   const today = new Date().toISOString().slice(0, 10);
   if (lastKnowledgeReviewDay === today) return;
   if (!(await llmReady(log, 'knowledge'))) return;
@@ -196,6 +290,7 @@ export async function knowledgeReviewCycle(log) {
   const yesterday = new Date(Date.now() - 86400000).toISOString().slice(0, 10);
   const res = await proposeKnowledgeRefreshes(yesterday);
   if (res.proposed) log.log(`[knowledge] ${res.proposed} folder(s) have knowledge ready for review`);
+  attempt(log, 'knowledge', () => approveQueued(log));
   for (const f of res.failed) log.error(`[knowledge] proposal failed for ${f.folder}: ${f.error}`);
 }
 
