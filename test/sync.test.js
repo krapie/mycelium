@@ -428,5 +428,8 @@ test('a store set up for sync before local/ existed stops tracking it, once', as
   writeFileSync(path, 'db/\nmine\n');
   await registerMergeDrivers();
   await registerMergeDrivers();
-  assert.equal(readFileSync(path, 'utf8'), 'db/\nmine\nlocal/\n');
+  assert.equal(readFileSync(path, 'utf8'), 'db/\nmine\n/local/\n');
+  writeFileSync(path, 'db/\nlocal/\nmine\n'); // written unanchored by an earlier build
+  await registerMergeDrivers();
+  assert.equal(readFileSync(path, 'utf8'), 'db/\nmine\n/local/\n');
 });

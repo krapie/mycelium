@@ -27,7 +27,7 @@ export const BRANCH = 'main';
 // Machine-local files. db/ is a derived index that every machine rebuilds
 // from raw/ (and sqlite files corrupt when merged as blobs); config.json
 // holds per-machine choices like locale, machineName and the worker flag.
-const GITIGNORE = ['db/', 'config.json', 'daemon.pid', 'daemon.log', 'sync.lock', 'local/', ''].join('\n');
+const GITIGNORE = ['db/', 'config.json', 'daemon.pid', 'daemon.log', 'sync.lock', '/local/', ''].join('\n');
 
 const GITATTRIBUTES = [
   'raw/*.json merge=mycelium-session',
@@ -156,12 +156,16 @@ export async function registerMergeDrivers() {
   }
 }
 
-// A store whose sync was set up before local/ existed has a .gitignore without it.
+// A store whose sync was set up before local/ existed has a .gitignore without
+// it. Anchored: a bare `local/` would also keep a user's own folder of that
+// name (tree/…/local/) from syncing, so one written that way is replaced.
 function ignoreLocalDir() {
   const path = join(HOME, '.gitignore');
   const text = existsSync(path) ? readFileSync(path, 'utf8') : '';
-  if (text.split('\n').includes('local/')) return;
-  writeFileSync(path, `${text}${text && !text.endsWith('\n') ? '\n' : ''}local/\n`);
+  const lines = text.split('\n').filter((l) => l !== 'local/');
+  if (!lines.includes('/local/')) lines.splice(lines.at(-1) === '' ? -1 : lines.length, 0, '/local/');
+  const next = lines.join('\n').replace(/\n?$/, '\n');
+  if (next !== text) writeFileSync(path, next);
 }
 
 /** `mycelium sync host <path>` — the central repo every machine syncs through. */

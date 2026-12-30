@@ -40,7 +40,7 @@ function registerHistory({ client, refresh, run, t, language }) {
   };
 
   run('mycelium.autoHistory', async () => {
-    const entries = (await request('autoHistory', {})).filter((e) => e.state !== 'undone');
+    const entries = await request('autoHistory', { standing: true, limit: 1000 }); // more than are ever kept
     if (!entries.length) return vscode.window.showInformationMessage(`Mycelium: ${t.historyEmpty}`);
     const openButton = { iconPath: new vscode.ThemeIcon('go-to-file'), tooltip: t.historyOpen };
     const diffButton = { iconPath: new vscode.ThemeIcon('diff'), tooltip: t.historyDiff };

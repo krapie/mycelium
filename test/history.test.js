@@ -130,11 +130,47 @@ test('bridge: fold on request, list, undo, and status counts', async () => {
   assert.ok((await call('sessions', { folder: 'F/one' })).some((r) => r.id === 'f-1'), 'index follows');
 });
 
+test('an entry written after a cut-off line is still readable', () => {
+  appendFileSync(HISTORY_PATH, '{"id":"unfinished');
+  writePendingKnowledgeText('Cut', 'text\n');
+  approveQueued(quiet);
+  assert.deepEqual([newest().folder, newest().state], ['Cut', 'applied']);
+});
+
+test('one change that cannot be applied stops neither the others nor the cycle', async () => {
+  writeFileSync(join(TREE_DIR, 'Blocked'), 'a file, not a folder');
+  seed('x-1');
+  seed('x-2');
+  queueSuggestions([{ id: 'x-1', folder: 'Blocked/in' }, { id: 'x-2', folder: 'Fine' }]);
+  const errors = [];
+  approveQueued({ log() {}, error: (l) => errors.push(l) });
+  assert.equal(loadRaw('x-1').folder, null, 'not left half moved');
+  assert.equal(loadRaw('x-2').folder, 'Fine');
+  assert.equal(errors.length, 1);
+  assert.equal(pendingSuggestions().length, 0, 'not retried forever');
+});
+
+test('applying the queue never turns approval back on', async () => {
+  saveConfig({ ...loadConfig(), autoApproveSmartOrganize: false, autoApproveKnowledge: false });
+  seed('q-1');
+  queueSuggestions([{ id: 'q-1', folder: 'Q' }]);
+  assert.deepEqual(await call('upkeepApplyQueued'), { filed: 0, knowledge: 0, errors: [] });
+  assert.equal(loadRaw('q-1').folder, null);
+  assert.equal(loadConfig().autoApproveSmartOrganize, false);
+  saveConfig({ ...loadConfig(), autoApproveSmartOrganize: true, autoApproveKnowledge: true });
+  assert.equal((await call('upkeepApplyQueued')).filed, 1);
+  const [e] = await call('autoHistory', {});
+  await call('autoUndo', { ids: [e.id] });
+  assert.equal((await call('autoHistory', { limit: 1 }))[0].state, 'undone');
+  assert.notEqual((await call('autoHistory', { limit: 1, standing: true }))[0].id, e.id, 'undone ones take no place');
+});
+
 test('a damaged line is skipped, and trimming keeps the newest entries with their undo marks', () => {
+  const last = newest().id;
   appendFileSync(HISTORY_PATH, '{"id":"cut');
   appendFileSync(HISTORY_PATH, '\n');
   const before = listHistory({ limit: 5 });
-  assert.equal(before[0].reason, 'folded');
+  assert.equal(before[0].id, last);
   for (let i = 0; i < 620; i++) appendFileSync(HISTORY_PATH, JSON.stringify({ id: `x${i}`, at: '2026-01-02T00:00:00.000Z', kind: 'move', session: 'gone', from: null, to: 'Z', reason: 'suggested' }) + '\n');
   appendFileSync(HISTORY_PATH, JSON.stringify({ undo: 'x619', at: '2026-01-03T00:00:00.000Z' }) + '\n');
   trimHistory();

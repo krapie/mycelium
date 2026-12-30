@@ -119,6 +119,15 @@ export async function scanCycle(log, { onScanned } = {}) {
   }
 }
 
+// The cycles run from timers, where a throw would end the daemon.
+function attempt(log, tag, fn) {
+  try {
+    fn();
+  } catch (err) {
+    log.error(`[${tag}] ${err.message}`);
+  }
+}
+
 /**
  * Apply whatever is queued for review and set to be approved automatically:
  * folder suggestions (`autoApproveSmartOrganize`), knowledge updates
@@ -139,10 +148,14 @@ export function approveQueued(log) {
       // Nobody looks at these paths first, and a synced record skipped suggestPlacements()'s own check.
       for (const p of queued) {
         if (!isSafeFolderPath(p.folder)) continue;
-        const from = loadRaw(p.id)?.folder;
-        if (!applyPlacements([p])) continue;
-        recordMove({ session: p.id, from, to: p.folder, reason: existing.has(p.folder) ? 'suggested' : 'created' });
-        filed++;
+        try {
+          const from = loadRaw(p.id)?.folder;
+          if (!applyPlacements([p])) continue;
+          recordMove({ session: p.id, from, to: p.folder, reason: existing.has(p.folder) ? 'suggested' : 'created' });
+          filed++;
+        } catch (err) {
+          log.error(`[organize] could not file ${p.id} into ${p.folder}: ${err.message}`);
+        }
       }
       clearSuggestions(queued.map((p) => p.id)); // one that couldn't be applied must not block the queue
       reindex();
@@ -155,12 +168,15 @@ export function approveQueued(log) {
       // the daemon restarts that day. This time it waits for a person.
       const last = latestEntry((e) => e.kind === 'knowledge' && e.folder === folder);
       if (last?.undoneAt && last.undoneAt.slice(0, 10) === stagedAt.slice(0, 10)) continue;
-      recordKnowledge({ folder, before: currentKnowledge(folder), after: text });
-      const res = promoteKnowledge(folder);
-      if (res.ok) {
+      try {
+        recordKnowledge({ folder, before: currentKnowledge(folder), after: text });
+        const res = promoteKnowledge(folder);
+        if (!res.ok) throw new Error(res.error);
         knowledge++;
         log.log(`[knowledge] auto-approved the update for ${folder}`);
-      } else log.error(`[knowledge] auto-approve failed for ${folder}: ${res.error}`);
+      } catch (err) {
+        log.error(`[knowledge] auto-approve failed for ${folder}: ${err.message}`);
+      }
     }
   }
   return { filed, knowledge };
@@ -200,9 +216,9 @@ export function tidyFolders(log) {
  */
 export async function smartOrganizeCycle(log) {
   if (!isLlmWorker()) return;
-  approveQueued(log);
-  tidyFolders(log);
-  trimHistory();
+  attempt(log, 'organize', () => approveQueued(log));
+  attempt(log, 'organize', () => tidyFolders(log));
+  attempt(log, 'organize', trimHistory);
   if (pendingSuggestions().length) return;
   if (organizeRunning) return log.log('[organize] skip — previous cycle still running');
   organizeRunning = true;
@@ -266,7 +282,7 @@ export async function digestCycle(log) {
 let lastKnowledgeReviewDay = null;
 export async function knowledgeReviewCycle(log) {
   if (!isLlmWorker()) return;
-  approveQueued(log); // before the once-a-day gate: the TUI's `k` can stage updates at any time
+  attempt(log, 'knowledge', () => approveQueued(log)); // before the once-a-day gate: the TUI's `k` can stage updates at any time
   const today = new Date().toISOString().slice(0, 10);
   if (lastKnowledgeReviewDay === today) return;
   if (!(await llmReady(log, 'knowledge'))) return;
@@ -274,7 +290,7 @@ export async function knowledgeReviewCycle(log) {
   const yesterday = new Date(Date.now() - 86400000).toISOString().slice(0, 10);
   const res = await proposeKnowledgeRefreshes(yesterday);
   if (res.proposed) log.log(`[knowledge] ${res.proposed} folder(s) have knowledge ready for review`);
-  approveQueued(log);
+  attempt(log, 'knowledge', () => approveQueued(log));
   for (const f of res.failed) log.error(`[knowledge] proposal failed for ${f.folder}: ${f.error}`);
 }
 

@@ -395,13 +395,20 @@ export const METHODS = {
     return { autoApprove: on, ...done, errors };
   },
 
+  // Applies what is queued, as far as approval is on right now. Never turns
+  // it on: it may have been turned off while the caller's run was going.
+  upkeepApplyQueued: () => {
+    const errors = [];
+    return { ...approveQueued({ log() {}, error: (l) => errors.push(l) }), errors };
+  },
+
   upkeepStart: () => spawnDetachedDaemon(),
 
   upkeepStop: () => stopDetachedDaemon(),
 
   // --- What upkeep applied on its own, and taking it back (history.js) ---
 
-  autoHistory: ({ limit } = {}) => listHistory({ limit }),
+  autoHistory: ({ limit, standing } = {}) => listHistory({ limit, standing }),
 
   autoHistoryDiff: ({ id }) => ok(historyDiff(id)),
 

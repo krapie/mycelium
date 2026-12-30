@@ -181,7 +181,7 @@ function registerAi(ctx, { client, askCli, refresh, run, pickFolder, t }) {
     const { autoApprove } = await client.request('upkeepStatus').catch(() => ({}));
     const approved = { filed: 0, knowledge: 0 };
     const approve = async () => {
-      const r = await client.request('upkeepAutoApprove', { on: true });
+      const r = await client.request('upkeepApplyQueued');
       approved.filed += r.filed;
       approved.knowledge += r.knowledge;
     };

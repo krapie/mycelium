@@ -8,7 +8,7 @@
  */
 
 import { createHash, randomUUID } from 'node:crypto';
-import { appendFileSync, existsSync, readFileSync, renameSync, writeFileSync } from 'node:fs';
+import { appendFileSync, closeSync, existsSync, fstatSync, openSync, readFileSync, readSync, renameSync, writeFileSync } from 'node:fs';
 import { ensureDirs, HISTORY_PATH } from './paths.js';
 import { loadRaw } from './scanner.js';
 import { move, removeIfEmpty } from './organize.js';
@@ -25,9 +25,23 @@ const MAX_ENTRIES = 300;
 
 const hash = (text) => createHash('sha256').update(text).digest('hex');
 
+// A crash can leave the last line unfinished. Joined to it, the next entry
+// would be unreadable too, and with it the text it keeps for undo.
+function endsMidLine() {
+  if (!existsSync(HISTORY_PATH)) return false;
+  const fd = openSync(HISTORY_PATH, 'r');
+  try {
+    const { size } = fstatSync(fd);
+    const last = Buffer.alloc(1);
+    return size > 0 && readSync(fd, last, 0, 1, size - 1) === 1 && last[0] !== 10;
+  } finally {
+    closeSync(fd);
+  }
+}
+
 function append(line) {
   ensureDirs();
-  appendFileSync(HISTORY_PATH, JSON.stringify(line) + '\n');
+  appendFileSync(HISTORY_PATH, (endsMidLine() ? '\n' : '') + JSON.stringify(line) + '\n');
 }
 
 function readEntries() {
@@ -71,26 +85,32 @@ export function recordKnowledge({ folder, before, after }) {
 
 // 'changed': someone (or a later update) has touched it since, so putting the
 // old state back would destroy that newer work.
-function stateOf(e) {
+function stateOf(e, load = loadRaw) {
   if (e.undoneAt) return 'undone';
   if (e.kind === 'move') {
-    const n = loadRaw(e.session);
+    const n = load(e.session);
     return n && n.folder === e.to ? 'applied' : 'changed';
   }
   const text = currentKnowledge(e.folder);
   return text !== null && hash(text) === e.after ? 'applied' : 'changed';
 }
 
-/** Newest first, without the knowledge texts (see historyDiff()). */
-export function listHistory({ limit = 100 } = {}) {
+/** Newest first, without the knowledge texts (see historyDiff()). `standing` leaves out what was undone, before `limit` counts. */
+export function listHistory({ limit = 100, standing = false } = {}) {
+  const seen = new Map(); // one session is often in several entries, and records can be large
+  const load = (id) => {
+    if (!seen.has(id)) seen.set(id, loadRaw(id));
+    return seen.get(id);
+  };
   return readEntries()
+    .filter((e) => !standing || !e.undoneAt)
     .reverse()
     .slice(0, limit)
     .map(({ before, after: _after, ...e }) => {
-      const n = e.kind === 'move' ? loadRaw(e.session) : null;
+      const n = e.kind === 'move' ? load(e.session) : null;
       return {
         ...e,
-        state: stateOf({ ...e, before, after: _after }),
+        state: stateOf({ ...e, before, after: _after }, load),
         ...(e.kind === 'move' ? { title: n?.extracted.title || null, source: n?.source || null } : { created: before === null }),
       };
     });
