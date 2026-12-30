@@ -10,7 +10,7 @@
 'use strict';
 const vscode = require('vscode');
 const { transcriptMarkdown } = require('./markdown.js');
-const { relativeTime, agentKey } = require('./format.js');
+const { agentKey } = require('./format.js');
 const { strings } = require('./i18n.js');
 const { openLaunch, panelWanted } = require('./open-session.js');
 const { isClaudeSession, forWindow } = require('./claude-code.js');
@@ -29,7 +29,7 @@ const GUIDE = 'krapie.mycelium-vscode#mycelium.start';
 
 const rowsOf = (el, sel) => (sel && sel.length ? sel : [el]).filter((e) => e && e.type === 'session').map((e) => e.row);
 
-function register(ctx, { client, panel, calendar, refresh, foldersView, language, log }) {
+function register(ctx, { client, panel, calendar, search, refresh, foldersView, language, log }) {
   const t = strings(language);
 
   const run = (id, fn) =>
@@ -191,52 +191,7 @@ function register(ctx, { client, panel, calendar, refresh, foldersView, language
     vscode.commands.executeCommand('markdown.showPreview', vscode.Uri.parse(`${TRANSCRIPT_SCHEME}:/${id}.md`)),
   );
 
-  run('mycelium.search', async () => {
-    const qp = vscode.window.createQuickPick();
-    qp.placeholder = 'Search sessions (full text)';
-    qp.matchOnDescription = qp.matchOnDetail = true;
-    let timer;
-    let seq = 0;
-    const resumeButton = { iconPath: new vscode.ThemeIcon('play'), tooltip: t.resume };
-    const handoffButton = { iconPath: new vscode.ThemeIcon('arrow-swap'), tooltip: t.handoff };
-    // A backlog note has no agent session to resume or hand off; it only starts.
-    const startButton = { iconPath: new vscode.ThemeIcon('play'), tooltip: t.backlogStart };
-    const load = async (q) => {
-      const mine = ++seq;
-      qp.busy = true;
-      try {
-        const rows = await client.request('sessions', { query: q.trim() || undefined, limit: 100 });
-        if (mine !== seq) return; // a newer keystroke already asked
-        qp.items = rows.map((r) => ({
-          label: r.title || r.preview || r.id.slice(0, 8),
-          description: [relativeTime(r.endedAt || r.startedAt, Date.now(), language), r.folder || t.unfiled].filter(Boolean).join(' · '),
-          detail: r.snippet || r.summary || undefined,
-          iconPath: new vscode.ThemeIcon('circle-filled', new vscode.ThemeColor(`mycelium.agent.${agentKey(r)}`)),
-          buttons: r.kind === 'backlog' ? [startButton] : [resumeButton, handoffButton],
-          row: r,
-        }));
-      } finally {
-        if (mine === seq) qp.busy = false;
-      }
-    };
-    qp.onDidChangeValue((q) => {
-      clearTimeout(timer);
-      timer = setTimeout(() => load(q).catch(() => {}), 200);
-    });
-    qp.onDidAccept(() => {
-      const [sel] = qp.selectedItems;
-      qp.hide();
-      if (sel) panel.show(sel.row.id).catch((e) => vscode.window.showErrorMessage(`Mycelium: ${e.message}`));
-    });
-    qp.onDidTriggerItemButton((e) => {
-      qp.hide();
-      const command = e.item.row.kind === 'backlog' ? 'mycelium.backlogStart' : e.button === resumeButton ? 'mycelium.resume' : 'mycelium.handoff';
-      vscode.commands.executeCommand(command, { type: 'session', row: e.item.row });
-    });
-    qp.onDidHide(() => qp.dispose());
-    qp.show();
-    load('').catch(() => {}); // most recent first, before anything is typed
-  });
+  run('mycelium.search', () => search.focus());
 
   // A Claude Code session opens in the Claude Code panel when that extension
   // is there (and `mycelium.claudeCode.openIn` / its own `useTerminal` allow

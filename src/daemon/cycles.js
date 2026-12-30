@@ -9,12 +9,13 @@
 
 import { scan } from '../scanner.js';
 import { reindex } from '../index-db.js';
-import { summarizeCandidates, suggestPlacements, applyPlacements, queueSuggestions, pendingSuggestions } from '../organize.js';
+import { summarizeCandidates, suggestPlacements, applyPlacements, clearSuggestions, queueSuggestions, pendingSuggestions } from '../organize.js';
 import { tagAll } from '../learn.js';
-import { generateDigest, proposeKnowledgeRefreshes } from '../insight.js';
+import { generateDigest, proposeKnowledgeRefreshes, pendingKnowledgeReviews, promoteKnowledge } from '../insight.js';
 import { loadConfig } from '../config.js';
 import { syncOnce, syncSettings, syncMode, isLlmWorker } from '../sync.js';
 import { llmPreflight } from '../llm.js';
+import { isSafeFolderPath } from '../paths.js';
 import { VERSION, installedVersion } from '../version.js';
 
 // The cadence/policy layer: what runs, how often, and in what order — kept
@@ -115,6 +116,39 @@ export async function scanCycle(log, { onScanned } = {}) {
 }
 
 /**
+ * Apply whatever is queued for review and set to be approved automatically:
+ * folder suggestions (`autoApproveSmartOrganize`), knowledge updates
+ * (`autoApproveKnowledge`). Also covers what was queued before the setting
+ * was turned on, which would otherwise wait forever and, for suggestions,
+ * keep smartOrganizeCycle() from ever running again.
+ */
+export function approveQueued(log) {
+  const cfg = loadConfig();
+  let filed = 0;
+  let knowledge = 0;
+  if (cfg.autoApproveSmartOrganize) {
+    const queued = pendingSuggestions();
+    if (queued.length) {
+      // Nobody looks at these paths first, and a synced record skipped suggestPlacements()'s own check.
+      filed = applyPlacements(queued.filter((p) => isSafeFolderPath(p.folder)));
+      clearSuggestions(queued.map((p) => p.id)); // one that couldn't be applied must not block the queue
+      reindex();
+      log.log(`[organize] auto-applied ${filed} smart placements`);
+    }
+  }
+  if (cfg.autoApproveKnowledge) {
+    for (const { folder } of pendingKnowledgeReviews()) {
+      const res = promoteKnowledge(folder);
+      if (res.ok) {
+        knowledge++;
+        log.log(`[knowledge] auto-approved the update for ${folder}`);
+      } else log.error(`[knowledge] auto-approve failed for ${folder}: ${res.error}`);
+    }
+  }
+  return { filed, knowledge };
+}
+
+/**
  * Content-based folder suggestions for whatever still needs one. Never runs
  * while there's already a queued-but-unreviewed batch — piling up a second
  * round of guesses on top of an unreviewed one would just make the eventual
@@ -124,6 +158,7 @@ export async function scanCycle(log, { onScanned } = {}) {
  */
 export async function smartOrganizeCycle(log) {
   if (!isLlmWorker()) return;
+  approveQueued(log);
   if (pendingSuggestions().length) return;
   if (organizeRunning) return log.log('[organize] skip — previous cycle still running');
   organizeRunning = true;
@@ -189,6 +224,7 @@ export async function digestCycle(log) {
 let lastKnowledgeReviewDay = null;
 export async function knowledgeReviewCycle(log) {
   if (!isLlmWorker()) return;
+  approveQueued(log); // before the once-a-day gate: the TUI's `k` can stage updates at any time
   const today = new Date().toISOString().slice(0, 10);
   if (lastKnowledgeReviewDay === today) return;
   if (!(await llmReady(log, 'knowledge'))) return;
@@ -196,6 +232,7 @@ export async function knowledgeReviewCycle(log) {
   const yesterday = new Date(Date.now() - 86400000).toISOString().slice(0, 10);
   const res = await proposeKnowledgeRefreshes(yesterday);
   if (res.proposed) log.log(`[knowledge] ${res.proposed} folder(s) have knowledge ready for review`);
+  approveQueued(log);
   for (const f of res.failed) log.error(`[knowledge] proposal failed for ${f.folder}: ${f.error}`);
 }
 

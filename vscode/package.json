@@ -48,6 +48,7 @@
   },
   "main": "./extension.js",
   "activationEvents": [
+    "onView:mycelium.searchBox",
     "onView:mycelium.actions",
     "onView:mycelium.workspace",
     "onView:mycelium.recent",
@@ -75,21 +76,31 @@
     "views": {
       "mycelium": [
         {
+          "id": "mycelium.searchBox",
+          "name": "%view.search%",
+          "type": "webview",
+          "when": "!mycelium.cliMissing && !mycelium.cliOutdated && !mycelium.nodeMissing",
+          "initialSize": 320
+        },
+        {
           "id": "mycelium.actions",
           "name": "%view.actions%",
-          "when": "!mycelium.cliMissing && !mycelium.cliOutdated && !mycelium.nodeMissing"
-        },
-        {
-          "id": "mycelium.workspace",
-          "name": "%view.workspace%"
-        },
-        {
-          "id": "mycelium.folders",
-          "name": "%view.folders%"
+          "when": "!mycelium.cliMissing && !mycelium.cliOutdated && !mycelium.nodeMissing",
+          "initialSize": 190
         },
         {
           "id": "mycelium.recent",
           "name": "%view.recent%",
+          "initialSize": 260
+        },
+        {
+          "id": "mycelium.workspace",
+          "name": "%view.workspace%",
+          "visibility": "collapsed"
+        },
+        {
+          "id": "mycelium.folders",
+          "name": "%view.folders%",
           "visibility": "hidden"
         }
       ]
@@ -287,6 +298,11 @@
         "category": "Mycelium"
       },
       {
+        "command": "mycelium.autoApprove",
+        "title": "%cmd.autoApprove%",
+        "category": "Mycelium"
+      },
+      {
         "command": "mycelium.upkeepOn",
         "title": "%cmd.upkeepOn%",
         "category": "Mycelium"
@@ -420,11 +436,6 @@
       ],
       "view/title": [
         {
-          "command": "mycelium.search",
-          "when": "view == mycelium.folders",
-          "group": "navigation@1"
-        },
-        {
           "command": "mycelium.refresh",
           "when": "view == mycelium.folders",
           "group": "navigation@9"
@@ -438,11 +449,6 @@
           "command": "mycelium.refresh",
           "when": "view == mycelium.workspace",
           "group": "navigation@9"
-        },
-        {
-          "command": "mycelium.search",
-          "when": "view == mycelium.recent",
-          "group": "navigation@1"
         },
         {
           "command": "mycelium.refresh",

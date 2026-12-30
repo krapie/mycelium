@@ -38,7 +38,7 @@ function describeStatus(s, t) {
   if (!s) return t.upkeepUnknown;
   if (!s.running) return t.upkeepStateOff;
   const queued = readyCount(s) ? t.upkeepReady(s.suggestions, s.knowledge) : t.upkeepNothingQueued;
-  return `${t.upkeepStateOn(s.pid, s.version)} · ${queued}`;
+  return `${t.upkeepStateOn(s.pid, s.version)} · ${queued}${s.autoApprove ? ` · ${t.autoApproveOn}` : ''}`;
 }
 
 /**
@@ -190,6 +190,21 @@ function registerUpkeep(ctx, { client, refresh, run, t, log }) {
     if (await start()) vscode.window.showInformationMessage(t.upkeepRestarted(status && status.version));
   });
 
+  run('mycelium.autoApprove', async () => {
+    await fetchStatus();
+    const on = !(status && status.autoApprove);
+    let r;
+    try {
+      r = await client.request('upkeepAutoApprove', { on });
+    } catch (err) {
+      if (isOldCli(err)) return vscode.window.showWarningMessage(t.autoApproveOld);
+      throw err;
+    }
+    await refresh();
+    for (const e of r.errors) log.appendLine(`upkeep: ${e}`);
+    vscode.window.showInformationMessage(on ? t.autoApproveTurnedOn(r.filed, r.knowledge) : t.autoApproveTurnedOff);
+  });
+
   run('mycelium.upkeepMenu', async () => {
     await fetchStatus().catch(() => null); // what the menu shows should be what is true now
     const running = !!(status && status.running);
@@ -199,6 +214,9 @@ function registerUpkeep(ctx, { client, refresh, run, t, log }) {
       ...(running
         ? [{ label: `$(debug-restart) ${t.upkeepRestart}`, cmd: 'mycelium.upkeepRestart' }, { label: `$(debug-stop) ${t.upkeepTurnOff}`, cmd: 'mycelium.upkeepOff' }]
         : [{ label: `$(play) ${t.upkeepTurnOnItem}`, cmd: 'mycelium.upkeepOn' }]),
+      status && status.autoApprove
+        ? { label: `$(eye) ${t.autoApproveStop}`, cmd: 'mycelium.autoApprove' }
+        : { label: `$(check-all) ${t.autoApproveStart}`, detail: t.autoApproveDetail, cmd: 'mycelium.autoApprove' },
       { label: `$(output) ${t.upkeepShowLog}`, cmd: 'mycelium.daemonLog' },
     ];
     const pick = await vscode.window.showQuickPick(items, { placeHolder: `${t.actions.upkeep.label}: ${running ? t.upkeepOn : t.upkeepOff}` });

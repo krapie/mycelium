@@ -19,6 +19,7 @@ const { dndController } = require('./src/dnd.js');
 const { SessionPanel } = require('./src/panel.js');
 const { CalendarPanel } = require('./src/calendar-panel.js');
 const { ActionsView } = require('./src/actions.js');
+const { SearchView, VIEW_ID: SEARCH_VIEW } = require('./src/search-view.js');
 const { register, GUIDE } = require('./src/commands.js');
 const { launchDir, claim } = require('./src/launch.js');
 const { openLaunch } = require('./src/open-session.js');
@@ -99,7 +100,7 @@ async function activate(ctx) {
       markConnected();
       const here = groups.reduce((n, g) => n + g.rows.length, 0);
       status.text = `$(type-hierarchy) ${here} ${t.here} · ${f.inbox} ${t.newCount}${pending.length ? ` · $(book) ${pending.length}` : ''}`;
-      actions.setStats({ inbox: f.inbox, pending: pending.length, suggestions: upkeepState ? upkeepState.suggestions : 0, upkeep: !!(upkeepState && upkeepState.running), upkeepLine: upkeepState ? upkeep.describe() : '' });
+      actions.setStats({ inbox: f.inbox, pending: pending.length, suggestions: upkeepState ? upkeepState.suggestions : 0, upkeep: !!(upkeepState && upkeepState.running), autoApprove: !!(upkeepState && upkeepState.autoApprove), upkeepLine: upkeepState ? upkeep.describe() : '' });
       status.tooltip = [`Mycelium${storeLabel ? ` — ${storeLabel}` : ''}`, pending.length ? `${pending.length} knowledge update(s) to review` : ''].filter(Boolean).join('\n');
     } catch (err) {
       status.text = '$(warning) Mycelium';
@@ -116,6 +117,7 @@ async function activate(ctx) {
   const actions = new ActionsView({ language });
   const workspace = workspaceView(proxy, language);
   const recent = recentView(proxy, language);
+  const search = new SearchView(proxy, { language });
   const panel = new SessionPanel(ctx, proxy, { language });
   const calendar = new CalendarPanel(ctx, proxy, { language, sessionPanel: panel });
 
@@ -123,6 +125,7 @@ async function activate(ctx) {
     folders.refresh();
     workspace.refresh();
     recent.refresh();
+    search.refresh();
     await Promise.all([panel.reload(), calendar.reload(), updateStatus()]);
   };
 
@@ -134,6 +137,7 @@ async function activate(ctx) {
     dragAndDropController: dndController(proxy, { accept: true, onMoved: refresh }),
   });
   ctx.subscriptions.push(
+    vscode.window.registerWebviewViewProvider(SEARCH_VIEW, search),
     foldersView,
     actionsView,
     vscode.window.createTreeView('mycelium.workspace', { treeDataProvider: workspace, canSelectMany: true, dragAndDropController: dndController(proxy, { accept: false, onMoved: refresh }) }),
@@ -191,7 +195,7 @@ async function activate(ctx) {
     { dispose: () => { clearTimeout(debounce); watcher?.dispose(); client.dispose(); } },
   );
 
-  ({ upkeep } = register(ctx, { client: proxy, panel, calendar, refresh, foldersView, language, log }));
+  ({ upkeep } = register(ctx, { client: proxy, panel, calendar, search, refresh, foldersView, language, log }));
 
   // Sessions another window asked this one to start (see launch.js): any that
   // belong to a folder open here. Checked now — a window opened just for this

@@ -73,3 +73,11 @@ test('describeStatus says whether the daemon runs, which process, and what is qu
   assert.equal(describeStatus({ running: true, pid: 42, suggestions: 2, knowledge: 1 }, t), 'Running (pid 42) · 2 sessions ready to file · 1 knowledge update');
   assert.match(describeStatus({ running: true, pid: 7, version: '1', suggestions: 1, knowledge: 0 }, strings('ko')), /^실행 중 \(pid 7, v1\)/);
 });
+
+test('describeStatus says when upkeep approves its own changes', () => {
+  const s = { running: true, pid: 7, version: '1.0.0' };
+  const t = strings('en');
+  assert.match(describeStatus({ ...s, autoApprove: true }, t), /approves automatically/);
+  assert.doesNotMatch(describeStatus(s, t), /approves automatically/);
+  assert.match(strings('ko').autoApproveTurnedOn(2, 1), /세션 2개 정리/);
+});

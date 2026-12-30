@@ -1,5 +1,11 @@
 # Changelog
 
+## Unreleased
+
+- **Search in the sidebar**: a search box at the top of the Mycelium sidebar replaces the search popup. Title, tag, folder and summary matches show as you type; matches inside conversations are added below them. Arrow keys and Enter open a result, and ▶ / ⇄ resume it or hand it off. *Mycelium: Search Sessions* now puts the cursor in that box.
+- **New default layout**: Search, Actions and Recent are open, This Workspace is collapsed and Folders is hidden. VS Code remembers the views you already had, so an existing install keeps them: right-click the Mycelium sidebar title to show Recent or hide Folders.
+- **Automatic approval**: *Background upkeep → Approve everything automatically* files sessions into the suggested folders and updates `KNOWLEDGE.md` without asking. Off by default. Needs a `mycelium` CLI newer than 0.6.3.
+
 ## 0.3.3
 
 - **Recent by last activity**: a session you resume moves back to the top, and the Recent view and the "n days ago" labels follow its last activity instead of when it started. Needs `mycelium` CLI 0.6.3.

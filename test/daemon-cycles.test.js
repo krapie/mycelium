@@ -19,7 +19,7 @@ const { emptyNeutral } = await import('../src/schema.js');
 const { saveRaw } = await import('../src/scanner.js');
 const { __setTestProvider, __clearTestProvider } = await import('../src/llm.js');
 const { DIGEST_DIR } = await import('../src/paths.js');
-const { digestCycle, knowledgeReviewCycle, smartOrganizeCycle, runDaemon } = await import('../src/daemon/cycles.js');
+const { digestCycle, knowledgeReviewCycle, smartOrganizeCycle, approveQueued, runDaemon } = await import('../src/daemon/cycles.js');
 const { pendingKnowledgeReviews } = await import('../src/insight.js');
 const adaptersIndex = await import('../src/adapters/index.js');
 
@@ -181,5 +181,35 @@ test('scanCycle() retries tagging on a later scan with no imports after a failed
     assert.ok(prompts.length >= 2, 'preflight plus the tagging call');
   } finally {
     adaptersIndex.ADAPTERS.splice(0, adaptersIndex.ADAPTERS.length, ...real);
+  }
+});
+
+test('approveQueued() applies only what its setting allows, and clears a suggestion it cannot apply', async () => {
+  const { loadConfig, saveConfig } = await import('../src/config.js');
+  const { loadRaw } = await import('../src/scanner.js');
+  const { queueSuggestions, pendingSuggestions } = await import('../src/organize.js');
+  const { writePendingKnowledgeText } = await import('../src/insight.js');
+  const before = loadConfig();
+  seed('aq-1');
+  seed('aq-2');
+  queueSuggestions([{ id: 'aq-1', folder: 'aq/ok' }, { id: 'aq-2', folder: '../outside' }]);
+  writePendingKnowledgeText('aq/ok', 'new knowledge');
+  try {
+    approveQueued(fakeLog());
+    assert.ok(pendingSuggestions().length >= 2, 'both off: everything waits for a human');
+
+    saveConfig({ ...before, autoApproveSmartOrganize: true });
+    approveQueued(fakeLog());
+    assert.equal(loadRaw('aq-1').folder, 'aq/ok');
+    assert.equal(loadRaw('aq-2').folder, null);
+    assert.equal(pendingSuggestions().length, 0);
+    assert.ok(pendingKnowledgeReviews().some((r) => r.folder === 'aq/ok'), 'knowledge has its own setting');
+
+    saveConfig({ ...before, autoApproveKnowledge: true });
+    // Already ran today in this file, so this also shows the queue is handled before the once-a-day gate.
+    await knowledgeReviewCycle(fakeLog());
+    assert.equal(pendingKnowledgeReviews().length, 0);
+  } finally {
+    saveConfig(before);
   }
 });

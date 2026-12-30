@@ -173,7 +173,15 @@ function registerAi(ctx, { client, askCli, refresh, run, pickFolder, t }) {
     await refresh();
     const list = await llm('Mycelium: organizing…', 'organizeSuggest', {});
     await refresh();
-    if (list.length) await reviewPlacements(list);
+    // With automatic approval on, both reviews are skipped: this applies what each step just queued.
+    const { autoApprove } = await client.request('upkeepStatus').catch(() => ({}));
+    const approved = { filed: 0, knowledge: 0 };
+    const approve = async () => {
+      const r = await client.request('upkeepAutoApprove', { on: true });
+      approved.filed += r.filed;
+      approved.knowledge += r.knowledge;
+    };
+    if (list.length) await (autoApprove ? approve() : reviewPlacements(list));
 
     let knowledgeFailed = 0;
     let knowledgeSkipped = false;
@@ -184,6 +192,10 @@ function registerAi(ctx, { client, askCli, refresh, run, pickFolder, t }) {
       if (!/unknown method/.test(err.message)) throw err;
       knowledgeSkipped = true; // a CLI from before knowledgePropose
     }
+    if (autoApprove) {
+      await approve();
+      await refresh();
+    }
     const pending = await client.request('knowledgePending');
 
     const problems = [
@@ -193,6 +205,7 @@ function registerAi(ctx, { client, askCli, refresh, run, pickFolder, t }) {
     ].filter(Boolean);
     const more = tagged.tagged >= AUTOTAG_BATCH ? ' — run again to summarize more' : '';
     if (problems.length) vscode.window.showWarningMessage(`Mycelium: ${problems.join('; ')}`);
+    if (approved.filed || approved.knowledge) return vscode.window.showInformationMessage(`Mycelium: ${t.autoApproved(approved.filed, approved.knowledge)}${more}`);
     if (!list.length && !pending.length && !problems.length) {
       return vscode.window.showInformationMessage(`${t.runAllDone(scanned.imported ?? 0)}${tagged.tagged ? ` · ${tagged.tagged} summarized` : ''}${more}`);
     }

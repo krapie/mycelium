@@ -23,11 +23,11 @@ On Windows the terminal command is written for whichever shell the integrated te
 
 | Stage | What you want | Where |
 |---|---|---|
-| **Capture** | Pull in sessions from Claude Code, Codex, Kiro, OpenCode | **Actions → Scan for new sessions**. New sessions land under **New**. |
+| **Capture** | Pull in sessions from Claude Code, Codex, Kiro, OpenCode | **Actions → Scan for new sessions**. New sessions show up in **Recent**. |
 | **Learn** | Give sessions a title, tags, summary, decisions, to-dos | **Actions → Summarize sessions** for a batch of 25, or right-click a session → *Summarize*. |
 | **Organize** | File sessions into folders | **Actions → Smart organize** (or right-click a folder to scope it): tick the suggestions you agree with. Or drag sessions onto folders. |
 | **Learn** | Write down what a folder's sessions decided | Right-click a folder → *Extract Folder Knowledge*. A diff against the current `KNOWLEDGE.md` opens; *Save* writes it. |
-| **Find** | Get back to an old session | Search icon → type anything you remember. Results show the matching text; ▶ and ⇄ act on a result directly. |
+| **Find** | Get back to an old session | Type anything you remember into the **Search** box at the top of the sidebar. ↑/↓ and Enter open a result; ▶ and ⇄ act on it directly. |
 | **Reuse** | Continue it | Hover a session → ▶ *Resume* (opens a terminal tab running the agent's own resume), or ⇄ *Hand off* to a different agent with the context carried over. |
 | **Reuse** | Start fresh, already informed | Right-click a folder → *Start New Agent Session*. It offers to inject the folder's knowledge into the project's `AGENTS.md` first. |
 
@@ -51,10 +51,11 @@ What this doesn't do: Claude Code's own session list shows Claude's sessions, an
 
 ## What's on screen
 
+- **Search**: matches in titles, tags, folders and summaries appear as you type (every word has to match, titles first). Sessions where the words only occur in the conversation follow below, with the matching text. Esc clears the box. *Mycelium: Search Sessions* puts the cursor there from anywhere, so that is the command to give a keyboard shortcut.
 - **Actions**: everything you can do, in the order you'd do it, with how much is waiting (unfiled sessions, knowledge to review). The title also shows which store the window is reading (`~/.mycelium`, or a sample store).
-- **This Workspace**: sessions that ran in (or below) the folder(s) open in this window, found by the directory each session recorded; open a different folder and it changes. Not related to how you filed things.
-- **Folders**: your folder tree, then **New** (not filed yet). A book icon marks folders that already have a `KNOWLEDGE.md`; the view badge counts what's still unfiled.
-- **Recent**: the last 14 days, grouped Today / Yesterday / This week / Earlier. Hidden by default (it mostly repeats the two above); turn it on from the `…` menu of the Mycelium sidebar header.
+- **Recent**: the last 14 days, grouped Today / Yesterday / This week / Earlier.
+- **This Workspace** (collapsed by default): sessions that ran in (or below) the folder(s) open in this window, found by the directory each session recorded; open a different folder and it changes. Not related to how you filed things.
+- **Folders** (hidden by default; right-click the sidebar title to show it, or click a folder on a session page): your folder tree, then **New** (not filed yet). A book icon marks folders that already have a `KNOWLEDGE.md`; the view badge counts what's still unfiled.
 - **Session page**: click any session. Summary, decisions, to-dos, changed files, and links to the sessions it continues, was merged from, or was split into. Buttons: Resume, Hand off, Copy handoff prompt, Move, Tags, Summarize, Delete. Merged/split sessions can't be resumed; the page says why. *View transcript* opens the raw conversation.
 - **Backlog**: a note you write now and start later. *Add Backlog Item* (Actions, the quick menu, or a folder's right-click menu) asks for a title and optional notes. The item shows in the tree like a session; its page has *Start* and *Edit*, and the tree has a play button. *Start* picks an agent and a directory, puts the folder's knowledge into the project's AGENTS.md on a best-effort basis (no prompt), and gives the agent your note as its first prompt (in the Claude Code panel's input box for Claude). The item stays listed, marked started, until the session it began is captured on a later scan. Needs a `mycelium` CLI with backlog support (the next release after 0.5.4).
 - **Calendar (experimental)**: off by default; turn on `mycelium.experimental.calendar`. *Open Calendar* (Actions, quick menu, command palette) opens a tab with a month grid, the same idea as the TUI's `v` tab: a day's shade and number are how many sessions ended on it. Click a day, or move with the arrow keys, to list that day's sessions under the grid; click one to open its page, or use Resume / Hand off. `‹` `›` change month, *Today* jumps back. Needs a `mycelium` CLI with the `calendar` method (the next release after 0.5.4).
@@ -67,6 +68,8 @@ Agent colors (Claude, Codex, Kiro, OpenCode, merged, backlog) follow the theme a
 Scan, summarize, folder suggestions and knowledge updates do not have to be clicked one by one. The extension can keep the same background upkeep the TUI runs (`mycelium daemon --detach`) going for you. It scans every few minutes, summarizes new sessions, queues folder suggestions about every half hour, and prepares knowledge updates once a day. You only review: Smart organize opens the queued suggestions right away, and Review Knowledge Updates shows the proposals. A notification appears when something new is waiting.
 
 Because summaries use your own `claude` or `codex` login, the extension asks once the first time it connects. Answer *Turn on*, *Not now* or *Never*, or set `mycelium.autoUpkeep` to `on` or `off` later. Only one daemon runs no matter how many windows are open, and it keeps running after VS Code closes. Click *Background upkeep* under Actions (or run *Mycelium: Background Upkeep…*) to see whether it is running, its process and version, and how much is waiting for review. The same menu has *Restart*, *Turn off* and *Show daemon log*. Restart is the fix for a daemon that looks stuck or still runs old code after a CLI update.
+
+To skip the reviews too, choose *Approve everything automatically* in that menu. The daemon then files sessions into the folders it suggests and writes its knowledge updates straight to `KNOWLEDGE.md`, whether or not VS Code is open, and *Run everything now* stops asking as well. Turning it on also applies whatever is already waiting. A session you placed by hand is still never moved, but a knowledge update replaces the whole `KNOWLEDGE.md`, including edits you made to it. What was applied is in the daemon log. *Ask me before applying changes* turns it off again. The switch is stored in `config.json` (`autoApproveSmartOrganize`, `autoApproveKnowledge`), so the TUI's own upkeep follows it too. Needs a `mycelium` CLI newer than 0.6.3.
 
 With upkeep off, new sessions are still scanned when the window connects and a few seconds after an agent terminal the extension opened is closed. That calls no LLM.
 

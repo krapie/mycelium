@@ -12,7 +12,7 @@ import { collectDiagnostics } from './doctor.js';
 import { scan, findSession, loadRaw, sourceSessionExists } from './scanner.js';
 import { autoTagSession, tagAll } from './learn.js';
 import { killInFlight, providerBin, withAgentPath } from './llm.js';
-import { organizeLimit } from './config.js';
+import { organizeLimit, loadConfig, saveConfig } from './config.js';
 import { listTreeDirs } from './organize.js';
 import {
   buildKnowledgeText,
@@ -23,7 +23,7 @@ import {
   dismissPendingKnowledge,
 } from './insight.js';
 import { mkdir, move, tag, deleteSession, setContent, reviewablePlacements, applyPlacements, clearSuggestions, pendingSuggestions } from './organize.js';
-import { daemonStatus, spawnDetachedDaemon, stopDetachedDaemon } from './daemon.js';
+import { daemonStatus, spawnDetachedDaemon, stopDetachedDaemon, approveQueued } from './daemon.js';
 import { createBacklog, buildBacklogSeed, markBacklogEntered } from './backlog.js';
 import { isBacklog } from './schema.js';
 import { dirsForFolder, injectAgentsMd, assembleContext } from './reuse.js';
@@ -375,8 +375,23 @@ export const METHODS = {
 
   // --- Background upkeep (the detached daemon) ---
 
-  // What the daemon has queued for a human, plus whether it is running.
-  upkeepStatus: () => ({ ...daemonStatus(), suggestions: pendingSuggestions().length, knowledge: pendingKnowledgeReviews().length }),
+  // What the daemon has queued for a human, plus whether it is running and
+  // whether it approves its own suggestions and knowledge updates.
+  upkeepStatus: () => {
+    const cfg = loadConfig();
+    return { ...daemonStatus(), suggestions: pendingSuggestions().length, knowledge: pendingKnowledgeReviews().length, autoApprove: !!(cfg.autoApproveSmartOrganize && cfg.autoApproveKnowledge) };
+  },
+
+  // Turning it on also applies what is already queued. The daemon reads the
+  // config on every cycle, so it needs no restart. stdout belongs to
+  // JSON-RPC, hence the silent log; the counts are returned instead.
+  upkeepAutoApprove: ({ on }) => {
+    need(typeof on === 'boolean', 'on must be true or false');
+    saveConfig({ ...loadConfig(), autoApproveSmartOrganize: on, autoApproveKnowledge: on });
+    const errors = [];
+    const done = on ? approveQueued({ log() {}, error: (l) => errors.push(l) }) : { filed: 0, knowledge: 0 };
+    return { autoApprove: on, ...done, errors };
+  },
 
   upkeepStart: () => spawnDetachedDaemon(),
 

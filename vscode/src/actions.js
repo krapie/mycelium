@@ -20,7 +20,6 @@ const ACTIONS = [
   ['summarize', 'sparkle', 'mycelium.autotagAll'],
   ['organize', 'wand', 'mycelium.organize'],
   ['knowledge', 'book', 'mycelium.extractKnowledge'],
-  ['search', 'search', 'mycelium.search'],
   ['calendar', 'calendar', 'mycelium.calendar'],
   ['newAgent', 'add', 'mycelium.newAgent'],
   ['backlog', 'checklist', 'mycelium.backlogAdd'],
@@ -66,7 +65,7 @@ class ActionsView {
     item.id = `a:${id}`;
     let extra = '';
     if (id === 'organize') extra = this.stats.suggestions ? ` · ${this.t.suggestedN(this.stats.suggestions)}` : this.stats.inbox ? ` · ${this.t.unfiledN(this.stats.inbox)}` : '';
-    if (id === 'upkeep') extra = ` · ${this.stats.upkeep ? this.t.upkeepOn : this.t.upkeepOff}`;
+    if (id === 'upkeep') extra = ` · ${this.stats.upkeep ? this.t.upkeepOn : this.t.upkeepOff}${this.stats.upkeep && this.stats.autoApprove ? ` · ${this.t.autoApproveOn}` : ''}`;
     if (id === 'review') extra = ` · ${this.t.waitingN(this.stats.pending)}`;
     item.description = a.stage + extra;
     item.iconPath = new vscode.ThemeIcon(icon);
